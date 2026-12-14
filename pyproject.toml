@@ -1,0 +1,14 @@
+[project]
+name = "asp"
+version = "0.1.0"
+description = "Agent Space Program (ASP) — autonomous flight control for KSP via kRPC"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["krpc==0.8.0"]
+
+[project.scripts]
+asp = "asp.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"

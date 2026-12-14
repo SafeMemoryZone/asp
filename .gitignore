@@ -1,0 +1,26 @@
+# Local environment and credentials
+.venv/
+.env
+.env.*
+!.env.example
+/.aws/
+/.codex/
+
+# Python bytecode and build output
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+
+# Tool caches and coverage reports
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Flight logs
+logs/
+*.log
