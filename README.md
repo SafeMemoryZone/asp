@@ -1,6 +1,10 @@
+# Agent Space Program (ASP)
+
+ASP wraps kRPC with a lightweight Python framework, hot reloading, and documentation that help AI agents quickly deploy and update scripts mid-flight in Kerbal Space Program.
+
 ## How it works
 
-KSP Pilot lets an agent fly Kerbal Space Program vessels. A local ASP server streams telemetry through kRPC and runs Python controllers as simulation time advances.
+A local ASP server streams telemetry and runs the active controller as simulation time advances. The agent can replace the controller without restarting the server or interrupting the flight.
 
 ## Installation
 
