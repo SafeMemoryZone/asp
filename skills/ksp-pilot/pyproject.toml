@@ -1,8 +1,8 @@
 [project]
 name = "asp"
 version = "0.1.0"
-description = "Agent Space Program (ASP) — autonomous flight control for KSP via kRPC"
-readme = "README.md"
+description = "Control Kerbal Space Program vessels with Python and kRPC"
+readme = "sdk-reference/README.md"
 requires-python = ">=3.11"
 dependencies = ["krpc==0.8.0"]
 

@@ -1,4 +1,0 @@
-interface:
-  display_name: "ASP - Agent Space Program"
-  short_description: "Fly KSP airplanes, survey terrain and inspect flight logs"
-  default_prompt: "Use $asp to check my KSP airplane and fly the requested maneuver."

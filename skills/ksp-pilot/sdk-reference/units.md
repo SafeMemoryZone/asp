@@ -1,6 +1,4 @@
-# ASP Python SDK
-
-[Control signs](#scaling-and-control-signs) · [Navigation](#navigation) · [Conversions](#conversions-and-cross-checks) · [Controller contract](#controller-contract) · [FlightContext](#flightcontext) · [Observation](#observation) · [Action](#action) · [Queries and terrain](#one-off-queries-and-terrain)
+# Telemetry and control units
 
 ## Scaling and control signs
 
@@ -57,84 +55,7 @@ Measure each axis separately. Compare the simulation time of a command change wi
 
 At very low speed, normalizing a tiny velocity can produce large angle-of-attack and sideslip readings. Gate these signals by speed. On approach, check actual wheel states after extending gear. A brief bounce can produce a temporary landed state. Verify sustained contact and deceleration. After actuation, `asp down` releases brakes and cuts throttle. Verify parking brakes again after unloading.
 
-### Landing rollout
-
-Track heading, yaw rate, ground speed and lateral distance to the runway centreline separately. The nose can rotate before the ground track changes appreciably. Watch for yaw as braking begins and taper steering authority at higher speeds. Waiting for a fixed speed threshold can allow a large heading error to develop.
-
 Implementation references for kRPC 0.8.0 include [control inputs](https://github.com/krpc/krpc/blob/v0.8.0/service/SpaceCenter/src/Services/Control.cs), [vessel frames](https://github.com/krpc/krpc/blob/v0.8.0/service/SpaceCenter/src/Services/Vessel.cs) and [flight telemetry](https://github.com/krpc/krpc/blob/v0.8.0/service/SpaceCenter/src/Services/Flight.cs).
-
-## Navigation
-
-Import these functions from `asp.pilot`. Coordinates and true headings are in degrees. Bearings increase clockwise from north. Distances use the current body's spherical radius in metres and ignore altitude.
-
-| Function | Result |
-| --- | --- |
-| `ground_track(obs)` | Course over the surface from rotating-frame velocity projected onto local east and north. Returns `None` below 0.1 m/s horizontal speed. |
-| `heading_error(target, current)` | Shortest turn in degrees in `[-180, 180)`. Positive means right. |
-| `distance_to(obs, lat, lon)` | Great-circle surface distance in metres. Requires positive `body_radius`. |
-| `bearing_to(obs, lat, lon)` | Initial great-circle bearing. Returns `None` at coincident or antipodal points. |
-| `runway_offset(obs, lat, lon, heading)` | Named tuple with `.along` and `.right` in metres relative to the threshold and landing direction. Requires positive `body_radius`. |
-
-```python
-from asp.pilot import ground_track, heading_error, runway_offset
-
-def approach(obs, threshold_lat, threshold_lon, landing_heading):
-    offset = runway_offset(obs, threshold_lat, threshold_lon, landing_heading)
-    track = ground_track(obs)
-    turn = None if track is None else heading_error(landing_heading, track)
-    return offset.along, offset.right, turn
-```
-
-On an eastbound approach, west of the threshold gives negative along distance and south of the centreline gives positive right offset. Reverse both signs when reversing the heading at the same origin. For the other end of the runway, also change the threshold coordinates. See [navigation](../flight/navigation.md) and [landing](../flight/landing.md).
-
-## Controller contract
-
-```python
-from asp import Action, FlightContext, Observation
-
-ticks = 0
-
-
-def setup(ctx: FlightContext) -> None:
-    ctx.log.info("Starting on %s", ctx.observation.vessel_name)
-
-
-def step(obs: Observation, dt: float, ctx: FlightContext) -> Action:
-    global ticks
-    ticks += 1
-    return Action(roll=max(-0.06, min(0.06, -0.003 * obs.roll)))
-
-
-def info(obs: Observation, ctx: FlightContext) -> str:
-    return f"{ticks} ticks | bank {obs.roll:.1f}° | {obs.airspeed:.1f} m/s"
-
-
-def teardown(ctx: FlightContext) -> None:
-    ctx.log.info("Finished after %d ticks", ticks)
-```
-
-This example commands wings level only. Leave out either hook as needed. The last `ctx` parameter is optional in both `step` and `info`. Use synchronous positional functions. If annotated, use the SDK types shown. Keep imports and module initialization free of effects. Both validators execute the file.
-
-The CLI checks signatures and can trial ordinary scripts against a snapshot. The server independently checks signatures and results. Without setup it runs a disposable trial and installs fresh state. With setup it calls setup once, checks the first step and info in the prepared module, and queues that first action for the next tick. Validation uses the latest measured simulation interval, or zero before the first advance.
-
-Live steps run sequentially when streamed universal time advances. `dt` is the difference in simulated seconds between processed observations, including skipped updates. ASP keeps only one pending wakeup while busy. Equal timestamps produce no control step. If time moves backwards, ASP closes the session, unloads the controller and acquires a fresh flight.
-
-Validation and setup expose guarded kRPC objects. In setup use `read = ctx.krpc.add_stream(getattr, ctx.vessel, "mass")` for custom property streams, save the callable in module state and call `read()` for the latest value. ASP removes these subscriptions after teardown. Prefer existing fast observation fields when available. Prepared controllers receive teardown on replacement, unload, shutdown or failure, including a failed preparation. Handle partially initialized resources.
-
-## FlightContext
-
-| Attribute | Purpose |
-| --- | --- |
-| `ctx.observation` | Immutable snapshot for the current callback or query |
-| `ctx.krpc` | Existing kRPC connection |
-| `ctx.space`, `ctx.space_center` | SpaceCenter service |
-| `ctx.vessel`, `ctx.control`, `ctx.flight`, `ctx.body` | Session vessel, controls, default flight object and celestial body |
-| `ctx.session` | Immutable `id`, `directory`, `host`, `port` |
-| `ctx.log` | Python logger attached to the session |
-| `ctx.writable` | Whether live, unrestricted kRPC objects are exposed |
-| `ctx.navigation`, `ctx.terrain` | Helpers anchored to the snapshot at access time |
-
-Use trusted code only. Default queries, setup, trial steps and info use guarded property reads and common observation methods. Normal live steps and `asp query --write` receive raw access. Use `ctx.writable` before direct operations that cannot run during validation. Never close the shared connection. Prefer returning an Action so validation and logs capture the intent. Python runs in process and the guards do not isolate untrusted code.
 
 ## Observation
 
@@ -175,23 +96,4 @@ All optional fields default to `None` and preserve current settings. Use finite 
 | `action_groups` | Map stock group numbers 0–9 to booleans |
 | `stage` | Defaults to False. True activates one stage on a rising edge. Return False before requesting another stage. Check the stage and engine list before and after staging. |
 
-## One-off queries and terrain
-
-```python
-from asp import FlightContext
-
-
-def query(ctx: FlightContext):
-    o = ctx.observation
-    return {
-        "name": ctx.vessel.name,
-        "distance": ctx.navigation.distance_to(-0.0486, -74.72),
-        "profile": ctx.terrain.profile(heading=o.heading, distance=5000, samples=21),
-    }
-```
-
-Run `asp query file.py` or `asp query -c 'ctx.control.sas'`. Return JSON-compatible values. Dataclasses, sequences and enums are converted automatically. Return selected fields from remote objects. Queries have a fresh namespace and share the server connection, with no control-loop lock. Writes are immediate and independent of Action logging. Use an authorized query file with `--write` for an exceptional one-time change. Long queries continue on the server if the CLI disconnects.
-
-- `ctx.navigation.distance_to(lat, lon)` returns great-circle metres. `bearing_to(lat, lon)` returns initial degrees clockwise from north. `heading_error(target)` returns a signed difference in [−180, 180). `destination(heading, distance)` returns a latitude/longitude pair using the current body's radius.
-- `ctx.terrain.height(lat, lon)` returns kRPC surface height in metres. The session caches repeated coordinates. `profile(heading=None, distance=10000, samples=51)` includes both endpoints and returns distance, latitude, longitude and elevation for each sample.
-- `ctx.terrain.grid(radius=5000, resolution=500)` returns a square grid of latitude, longitude, elevation, north and east offsets in metres, north row first. Profiles and grids are limited to 10,000 samples. Each uncached sample requires a remote call.
+See the [SDK reference](README.md) for controller timing, navigation and queries.

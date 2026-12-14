@@ -1,0 +1,4 @@
+interface:
+  display_name: "KSP Pilot"
+  short_description: "Fly KSP airplanes, survey terrain and inspect flight logs"
+  default_prompt: "Use $ksp-pilot to check my KSP airplane and fly the requested maneuver."
