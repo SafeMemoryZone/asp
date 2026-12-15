@@ -16,6 +16,8 @@ Handle expected operational failures and invalid user input explicitly. Distingu
 
 Add or update tests for changed behavior, including relevant edge cases and failure paths. Run the relevant tests and formatting checks before submitting changes.
 
+Live integration tests may be unavailable without a running KSP instance and kRPC server. In that case, test the affected behavior without kRPC where possible and use mocks for calls that require it.
+
 ## Commit & Pull Request Guidelines
 
 Use feature branches and squash merging into `main`. Keep `main` stable and maintain a linear commit history. Do not create merge commits.
