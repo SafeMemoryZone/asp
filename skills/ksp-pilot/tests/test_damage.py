@@ -110,8 +110,15 @@ class DamageTests(unittest.TestCase):
         obs = Observation()
         plane.streams = {
             key: Mock(return_value=getattr(obs, key))
-            for key in ("ut", "velocity", "angular_velocity", "available_torque",
-                        "situation", "sas_mode", "control_input_mode")
+            for key in (
+                "ut",
+                "velocity",
+                "angular_velocity",
+                "available_torque",
+                "situation",
+                "sas_mode",
+                "control_input_mode",
+            )
         }
         plane.streams["position"] = Mock(return_value=(1, 0, 0))
         plane._read_parts = Mock(side_effect=[Destroyed, Destroyed, ((), (), 12)])
@@ -122,6 +129,7 @@ class DamageTests(unittest.TestCase):
 
     def test_zero_parts_end_flight_even_with_advancing_clock(self):
         from asp.aircraft import FlightEnded
+
         plane = self.plane
         plane.connection = Mock()
         plane.scene = Mock(return_value=plane.connection.krpc.GameScene.flight)

@@ -71,7 +71,9 @@ def show_status(state):
         for key, value in fields.items():
             if isinstance(value, float):
                 value = round(value, 3)
-            print(f"  {key.replace('_', ' '):24} {value if value is not None else 'N/A'}")
+            print(
+                f"  {key.replace('_', ' '):24} {value if value is not None else 'N/A'}"
+            )
 
 
 def log_folder(session):
@@ -99,7 +101,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="asp", description="Agent Space Program")
     commands = parser.add_subparsers(dest="command", required=True)
     server = commands.add_parser(
-        "start-server", help="manage the kRPC connection and flight sessions until stopped"
+        "start-server",
+        help="manage the kRPC connection and flight sessions until stopped",
     )
     server.add_argument("--host", default="127.0.0.1")
     server.add_argument("--port", type=int, default=50000)

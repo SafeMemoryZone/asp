@@ -76,7 +76,9 @@ class RunwayOffset(NamedTuple):
     right: float
 
 
-def runway_offset(obs: Observation, lat: float, lon: float, heading: float) -> RunwayOffset:
+def runway_offset(
+    obs: Observation, lat: float, lon: float, heading: float
+) -> RunwayOffset:
     """Project onto a runway defined by threshold lat/lon and true heading in degrees."""
     angle, bearing = _inverse(lat, lon, obs.latitude, obs.longitude)
     relative = bearing - radians(heading)

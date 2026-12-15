@@ -22,6 +22,10 @@ npx skills add SafeMemoryZone/asp --skill ksp-pilot
 
 **Remote play only.** Set kRPC to listen on the game computer's LAN address. If its firewall blocks the connection, allow inbound TCP port 50000 from the agent computer. You can leave the firewall enabled.
 
+## Formatting
+
+Run `uv run ruff format` from `skills/ksp-pilot` to format Python code and examples. Use `uv run ruff format --check` to check formatting without changing files.
+
 ## License
 
 Released under the [MIT License](LICENSE).

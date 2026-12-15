@@ -35,9 +35,7 @@ def clean(value):
 
 
 class Session:
-    def __init__(
-        self, plane, folder, log, records, host="localhost", port=50000
-    ):
+    def __init__(self, plane, folder, log, records, host="localhost", port=50000):
         self.plane = plane
         self.folder = folder
         self.last_dt = 0.0
@@ -50,9 +48,7 @@ class Session:
         self.count = 0
         self.closed = False
         self.generation = 0
-        self.details = SessionInfo(
-            folder.name, str(folder.resolve()), host, port
-        )
+        self.details = SessionInfo(folder.name, str(folder.resolve()), host, port)
         self.metrics = Metrics()
         self.observed_at = None
         self.height = lru_cache(8192)(self._height)
@@ -145,7 +141,9 @@ class Session:
             return self.metrics.snapshot(self)
         if command == "deploy":
             if data.pop("session", None) != self.details.id:
-                raise RuntimeError("Flight changed during validation. Inspect asp status.")
+                raise RuntimeError(
+                    "Flight changed during validation. Inspect asp status."
+                )
             return self.deploy(**data)
         if command == "query":
             writable = data.pop("write", False) is True

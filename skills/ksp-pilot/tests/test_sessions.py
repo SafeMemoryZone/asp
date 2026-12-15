@@ -70,7 +70,9 @@ def info(obs): return 'ready'
             self.assertIsNone(manager.request("status")["controller"]["script"])
             if ids:
                 with self.assertRaisesRegex(RuntimeError, "Flight changed"):
-                    manager.request("deploy", session=ids[-1], name="old.py", source=source)
+                    manager.request(
+                        "deploy", session=ids[-1], name="old.py", source=source
+                    )
             ids.append(session_id)
             manager.request("deploy", session=session_id, name="test.py", source=source)
 
@@ -121,6 +123,7 @@ def info(obs): return 'ready'
 
     def test_waiting_query_returns_error_without_traceback(self):
         from asp.server import Handler
+
         handler = Handler.__new__(Handler)
         handler.server = Mock(manager=self.manager)
         handler.rfile = io.BytesIO(b'{"command":"query"}\n')

@@ -129,6 +129,7 @@ Import these functions from `asp.pilot`. Coordinates and true headings are in de
 ```python
 from asp.pilot import ground_track, heading_error, runway_offset
 
+
 def approach(obs, threshold_lat, threshold_lon, landing_heading):
     offset = runway_offset(obs, threshold_lat, threshold_lon, landing_heading)
     track = ground_track(obs)

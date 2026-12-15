@@ -133,7 +133,9 @@ class FlightManager:
         first = plane.read()
         plane.check_flight()
         plane.parts_lost = False
-        folder = Path("logs") / (now().strftime("%Y-%m-%d_%H-%M-%S_") + uuid.uuid4().hex)
+        folder = Path("logs") / (
+            now().strftime("%Y-%m-%d_%H-%M-%S_") + uuid.uuid4().hex
+        )
         (folder / "deployments").mkdir(parents=True)
         with (
             log_to(self.log, logging.FileHandler(folder / "server.log")),
@@ -142,7 +144,9 @@ class FlightManager:
             session = Session(plane, folder, self.log, records, self.host, self.port)
             session.latest = first
             session.observed_at = time.monotonic()
-            self.log.info("Flight ready. Vessel %s, logs in %s", first.vessel_name, folder)
+            self.log.info(
+                "Flight ready. Vessel %s, logs in %s", first.vessel_name, folder
+            )
             self.session = session
             try:
                 session.run(stop)
