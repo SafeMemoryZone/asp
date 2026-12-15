@@ -48,7 +48,7 @@ On final, use a point ahead on the centreline. For positive lookahead in metres,
 
 Cross-check ground track on a straight taxi segment. Compute the bearing from the starting position to the ending position and compare it with the course derived from velocity over the same interval. Use enough displacement to distinguish motion from position noise.
 
-Capture fixed targets once, including the reciprocal of the initial heading for a 180° turn. Preserve them explicitly across redeployments. Adapt the [takeoff](../examples/takeoff/takeoff.py) and [cruise](../examples/cruise/cruise.py) controllers to measured performance.
+Capture fixed targets once, including the reciprocal of the initial heading for a 180 deg turn. Preserve them explicitly across redeployments. Adapt the [takeoff](../examples/takeoff/takeoff.py) and [cruise](../examples/cruise/cruise.py) controllers to measured performance.
 
 ## High-speed and high-altitude KSP flight
 

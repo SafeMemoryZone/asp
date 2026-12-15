@@ -6,10 +6,10 @@
 
 | Quantity | SDK convention | Pilot convention |
 | --- | --- | --- |
-| Pitch, roll and yaw commands | Normalized −1 to +1 | Positive inputs conventionally request nose up, right bank and right yaw. Verify each response with a small isolated command. |
-| Wheel steering | +1 left, −1 right | `wheel_steering(right)` returns the value for `Action`. Read right-positive applied steering as `-obs.wheel_steering`. |
+| Pitch, roll and yaw commands | Normalized -1 to +1 | Positive inputs conventionally request nose up, right bank and right yaw. Verify each response with a small isolated command. |
+| Wheel steering | +1 left, -1 right | `wheel_steering(right)` returns the value for `Action`. Read right-positive applied steering as `-obs.wheel_steering`. |
 | Angular velocity | Three components in rad/s in the rotating body frame | Use the projected rates below for feedback. |
-| `pitch_rate`, `roll_rate`, `yaw_rate` | Signed projections in °/s onto vessel right, forward and down | `body_rates(obs)` negates each projection and returns `.pitch`, `.roll`, `.yaw` in °/s. |
+| `pitch_rate`, `roll_rate`, `yaw_rate` | Signed projections in deg/s onto vessel right, forward and down | `body_rates(obs)` negates each projection and returns `.pitch`, `.roll`, `.yaw` in deg/s. |
 | Throttle | Fraction from 0 to 1 | Divide percent by 100. For example, 35% is `0.35`. |
 | Attitude and position angles | Degrees, heading clockwise from north | Convert to radians before Python trigonometry. Wrap heading errors across north. |
 
@@ -46,12 +46,12 @@ Measure each axis separately. Compare the simulation time of a command change wi
 | Speed | Multiply m/s by 3.6 for km/h. kRPC 0.8.0 reports vessel surface speed for true airspeed. Ground speed is the horizontal component. |
 | Local climb | `dot(position, velocity) / length(position)` in m/s, positive outward. Both vectors use the rotating body frame. |
 | Horizontal speed | `sqrt(max(0, dot(velocity, velocity) - vertical_speed**2))` in m/s. |
-| Acceleration | Change in velocity divided by simulated seconds, in m/s². Differencing can amplify noise. Compare `g_force` separately. |
+| Acceleration | Change in velocity divided by simulated seconds, in m/s^2. Differencing can amplify noise. Compare `g_force` separately. |
 | Track | Project velocity onto local east and north. Use `degrees(atan2(east, north)) % 360`. Heading describes the nose. Track describes the path. Both track and aerodynamic angles are unreliable near standstill. |
 | Pressure | Pa divided by 1000 gives kPa. Check dynamic pressure against `0.5 * atmospheric_density * airspeed**2`. |
 | Mach | Dimensionless. Stock kRPC reads the root part's Mach number while airspeed and sound speed come from vessel properties. FAR can supply its own Mach value. Small differences from their ratio are possible. |
 | Mass and forces | Multiply each propellant amount by density in kg per resource unit, then sum. Divide kg by 1000 for tonnes and N by 1000 for kN. |
-| Gravity | `GM / length(position)**2` in m/s² at the vessel's current radius. |
+| Gravity | `GM / length(position)**2` in m/s^2 at the vessel's current radius. |
 
 At very low speed, normalizing a tiny velocity can produce large angle-of-attack and sideslip readings. Gate these signals by speed. On approach, check actual wheel states after extending gear. A brief bounce can produce a temporary landed state. Verify sustained contact and deceleration. After actuation, `asp down` releases brakes and cuts throttle. Verify parking brakes again after unloading.
 
@@ -65,14 +65,14 @@ Implementation references for kRPC 0.8.0 include [control inputs](https://github
 | `latitude`, `longitude`, `heading`, `pitch`, `roll`, `angle_of_attack`, `sideslip_angle` | Degrees |
 | `airspeed`, `vertical_speed`, `ground_speed`, `horizontal_speed` | True airspeed, signed climb, and two names for horizontal surface-relative speed, all m/s |
 | `pitch_rate`, `roll_rate`, `yaw_rate` | Degrees/s projected onto vessel right, forward and down axes, respectively. Use `body_rates(obs)` for pilot signs. |
-| `velocity`, `acceleration`, `angular_velocity` | Tuples in the rotating body frame, m/s, m/s² and rad/s. Acceleration is a finite difference, zero without a positive interval. |
+| `velocity`, `acceleration`, `angular_velocity` | Tuples in the rotating body frame, m/s, m/s^2 and rad/s. Acceleration is a finite difference, zero without a positive interval. |
 | `g_force`, `mach`, `speed_of_sound` | Load in g, Mach number and m/s |
-| `dynamic_pressure`, `atmospheric_pressure`, `atmospheric_density` | Pa, Pa and kg/m³ |
+| `dynamic_pressure`, `atmospheric_pressure`, `atmospheric_density` | Pa, Pa and kg/m^3 |
 | `vessel_name`, `situation`, `current_stage` | Name, kRPC situation name such as `flying` or `landed`, stage number |
-| `body_name`, `body_radius`, `local_gravity` | Celestial body, equatorial radius in metres and GM/r² in m/s² |
+| `body_name`, `body_radius`, `local_gravity` | Celestial body, equatorial radius in metres and GM/r^2 in m/s^2 |
 | `mass`, `fuel_mass` | kg. Fuel estimates use stored propellants for the surveyed engines, excluding intake air. |
 | `thrust`, `available_thrust`, `max_thrust` | Actual, available and maximum thrust in N |
-| `moment_of_inertia`, `available_torque` | Vessel-axis triple in kg·m² and positive/negative triples in N·m |
+| `moment_of_inertia`, `available_torque` | Vessel-axis triple in kg m^2 and positive/negative triples in N m |
 | `engines` | Tuple of Engine records with `name`, `active`, `has_fuel`, `thrust`, `available_thrust`, `max_thrust` |
 | `wheels` | Tuple of Wheel records with `name`, `state`, `grounded`, `broken` |
 | `throttle`, `pitch_input`, `roll_input`, `yaw_input`, `wheel_steering` | Measured normalized control inputs |
@@ -87,13 +87,13 @@ All optional fields default to `None` and preserve current settings. Use finite 
 
 | Field | Accepted values |
 | --- | --- |
-| `pitch`, `roll`, `yaw` | −1 to 1 |
+| `pitch`, `roll`, `yaw` | -1 to 1 |
 | `throttle` | 0 to 1 |
-| `pitch_trim`, `roll_trim`, `yaw_trim`, `wheel_steering` | −1 to 1 |
+| `pitch_trim`, `roll_trim`, `yaw_trim`, `wheel_steering` | -1 to 1 |
 | `gear`, `brakes`, `lights`, `sas`, `rcs` | Boolean |
 | `sas_mode` | Available kRPC mode name, e.g. `stability_assist`, `prograde`, `retrograde`, `normal`, `anti_normal`, `radial`, `anti_radial`, `target`, `anti_target`, `maneuver`. Enable SAS first or in the same Action. |
 | `engines` | Boolean for all or zero-based mapping such as `{0: True, 1: False}`. Direct activation leaves the stage counter unchanged. |
-| `action_groups` | Map stock group numbers 0–9 to booleans |
+| `action_groups` | Map stock group numbers 0 to 9 to booleans |
 | `stage` | Defaults to False. True activates one stage on a rising edge. Return False before requesting another stage. Check the stage and engine list before and after staging. |
 
 See the [SDK reference](README.md) for controller timing, navigation and queries.

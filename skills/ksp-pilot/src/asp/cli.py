@@ -71,7 +71,7 @@ def show_status(state):
         for key, value in fields.items():
             if isinstance(value, float):
                 value = round(value, 3)
-            print(f"  {key.replace('_', ' '):24} {value if value is not None else '—'}")
+            print(f"  {key.replace('_', ' '):24} {value if value is not None else 'N/A'}")
 
 
 def log_folder(session):

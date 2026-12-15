@@ -36,7 +36,7 @@ def step(obs: Observation, dt: float, ctx: FlightContext) -> Action:
 
 
 def info(obs: Observation, ctx: FlightContext) -> str:
-    return f"{ticks} ticks | bank {obs.roll:.1f}° | {obs.airspeed:.1f} m/s"
+    return f"{ticks} ticks | bank {obs.roll:.1f} deg | {obs.airspeed:.1f} m/s"
 
 
 def teardown(ctx: FlightContext) -> None:
@@ -155,7 +155,7 @@ def query(ctx: FlightContext):
 
 Run `asp query file.py` or `asp query -c 'ctx.control.sas'`. Return JSON-compatible values. Dataclasses, sequences and enums are converted automatically. Return selected fields from remote objects. Queries have a fresh namespace and share the server connection, with no control-loop lock. Writes are immediate and independent of Action logging. Use an authorized query file with `--write` for an exceptional one-time change. Long queries continue on the server if the CLI disconnects.
 
-- `ctx.navigation.distance_to(lat, lon)` returns great-circle metres. `bearing_to(lat, lon)` returns initial degrees clockwise from north. `heading_error(target)` returns a signed difference in [−180, 180). `destination(heading, distance)` returns a latitude/longitude pair using the current body's radius.
+- `ctx.navigation.distance_to(lat, lon)` returns great-circle metres. `bearing_to(lat, lon)` returns initial degrees clockwise from north. `heading_error(target)` returns a signed difference in [-180, 180). `destination(heading, distance)` returns a latitude/longitude pair using the current body's radius.
 - `ctx.terrain.height(lat, lon)` returns kRPC surface height in metres. The session caches repeated coordinates. `profile(heading=None, distance=10000, samples=51)` includes both endpoints and returns distance, latitude, longitude and elevation for each sample.
 - `ctx.terrain.grid(radius=5000, resolution=500)` returns a square grid of latitude, longitude, elevation, north and east offsets in metres, north row first. Profiles and grids are limited to 10,000 samples. Each uncached sample requires a remote call.
 
@@ -165,10 +165,10 @@ Prefer `ctx.observation` for a consistent snapshot. Live properties may require 
 
 ASP fixes the survey origin at the aircraft's snapshot position, computes coordinates on the current body's sphere and calls `body.surface_height(latitude, longitude)` for each uncached point. Elevation is in metres above sea level. Subtract terrain elevation from planned sea-level altitude to estimate clearance.
 
-- **Profile** — `asp terrain --ahead 20000 --heading 270 --samples 51` samples westward every 400 m, including both endpoints. Omit `--heading` to follow the current heading. With no arguments the profile covers 10 km in 51 samples.
-- **Grid** — `asp terrain --radius 5000 --resolution 250` returns a north-first 41 × 41 square covering 10 km per side. Each point includes latitude, longitude, elevation and east/north offsets in metres. Radius is half the width. Resolution is sample spacing.
+- **Profile.** `asp terrain --ahead 20000 --heading 270 --samples 51` samples westward every 400 m, including both endpoints. Omit `--heading` to follow the current heading. With no arguments the profile covers 10 km in 51 samples.
+- **Grid.** `asp terrain --radius 5000 --resolution 250` returns a north-first 41 by 41 square covering 10 km per side. Each point includes latitude, longitude, elevation and east/north offsets in metres. Radius is half the width. Resolution is sample spacing.
 
-Start coarse. A grid needs `(2 × ceil(radius / resolution) + 1)²` points. Surveys are capped at 10,000 points and the session caches 8,192 coordinate pairs. Each cache miss costs a synchronous RPC. Surveys run on a separate request thread but share the connection and can slow control updates. Recheck position afterward. Narrow obstacles can fall between samples.
+Start coarse. A grid needs `(2 * ceil(radius / resolution) + 1)**2` points. Surveys are capped at 10,000 points and the session caches 8,192 coordinate pairs. Each cache miss costs a synchronous RPC. Surveys run on a separate request thread but share the connection and can slow control updates. Recheck position afterward. Narrow obstacles can fall between samples.
 
 ## Recover from damage or loss of telemetry
 

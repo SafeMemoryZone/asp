@@ -11,7 +11,7 @@ def step(obs: Observation, dt: float) -> Action:
     if obs.surface_altitude < 5:
         # Positive yaw turns right. For separate nose-wheel control use
         # asp.pilot.wheel_steering(right) and centre it explicitly after use.
-        # Choose a rotation threshold from the current aircraft’s performance.
+        # Choose a rotation threshold from the current aircraft's performance.
         yaw = max(-0.09, min(0.09, (90 - obs.heading) * 0.025))
         pitch = max(0, min(0.55, (obs.airspeed - 72) * 0.025))
         return Action(brakes=False, throttle=1, yaw=yaw, pitch=pitch)

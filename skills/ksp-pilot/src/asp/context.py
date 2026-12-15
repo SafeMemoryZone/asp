@@ -73,7 +73,7 @@ class Terrain:
 
     def profile(self, heading=None, distance=10000, samples=51):
         if not 2 <= samples <= 10000 or not math.isfinite(distance) or distance <= 0:
-            raise ValueError("Use positive distance and 2–10000 samples")
+            raise ValueError("Use positive distance and 2 to 10000 samples")
         if heading is None:
             heading = self.navigation.heading
         return [
