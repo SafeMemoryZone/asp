@@ -193,18 +193,12 @@ class FlightContext:
         self.log = log
         self._streams = ExitStack()
         self._access(plane, writable, preparing)
-        self._height = height or lru_cache(8192)(self.body.surface_height)
+        self._height = height or lru_cache(8192)(plane.surface_height)
 
     def _access(self, plane, writable, preparing=False):
         self.writable = writable
-        for key, value in (
-            ("krpc", plane.connection),
-            ("space", plane.space),
-            ("vessel", plane.vessel),
-            ("control", plane.control),
-            ("flight", plane.flight),
-            ("body", plane.body),
-        ):
+        objects = plane.script_objects()
+        for key, value in objects.items():
             setattr(self, key, value if writable else readonly(value))
         self.space_center = self.space
         if preparing:
@@ -223,7 +217,7 @@ class FlightContext:
                 self._streams.callback(stream.remove)
                 return lambda: readonly(stream())
 
-            self.krpc = _ReadOnly(plane.connection, subscribe)
+            self.krpc = _ReadOnly(objects["krpc"], subscribe)
 
     @property
     def navigation(self):

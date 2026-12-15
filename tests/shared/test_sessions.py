@@ -4,24 +4,28 @@ import tempfile
 import unittest
 from contextlib import chdir
 from pathlib import Path
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import Mock
 
 from asp import Observation
-from asp.aircraft import Aircraft, FlightEnded
+from asp.aircraft import Aircraft, KRPCBackend
+from asp.backend import FlightEnded
 from asp.server import FlightManager, log_to
+
+from .fake_backend import FakeBackend, FakeFlight
 
 
 class SessionTests(unittest.TestCase):
     def setUp(self):
-        self.log = logging.Logger("test")
+        self.log = logging.getLogger(__name__)
+        self.log.setLevel(logging.INFO)
         self.manager = FlightManager("localhost", 50000, self.log)
 
     def test_waiting_allows_status_only(self):
-        conn = Mock()
-        conn.krpc.game_scene = "editor"
+        backend = FakeBackend(None)
         stop = Mock()
         stop.is_set.side_effect = [False, True]
-        self.assertFalse(self.manager.wait_for_vessel(conn, stop))
+        with backend.connect("localhost", 50000):
+            self.assertFalse(self.manager.wait_for_vessel(backend, stop))
         state = self.manager.request("status")
         self.assertEqual(state["server"]["status"], "waiting")
         self.assertIsNone(state["server"]["session"])
@@ -45,26 +49,26 @@ class SessionTests(unittest.TestCase):
         with self.assertRaisesRegex(FlightEnded, "scene"):
             aircraft.check_flight()
 
-    @patch("asp.server.krpc.connect")
-    @patch("asp.server.Aircraft")
-    def test_reconnect_revert_loss_and_redeploy(self, aircraft, connect):
+    def test_reconnect_revert_loss_and_redeploy(self):
+        first = Observation(ut=20, vessel_name="Plane")
+        flights = [
+            FakeFlight(first, Observation(ut=1)),
+            FakeFlight(first, RuntimeError("vessel destroyed")),
+            FakeFlight(first),
+        ]
+        backend = FakeBackend(ConnectionError("offline"), *flights)
+        self.manager = FlightManager("localhost", 50000, self.log, backend.connect)
+        # Bound retries so a failed assertion in the server loop cannot hang CI.
         stop = Mock()
         stop.is_set.return_value = False
         stop.wait.side_effect = [False] * 5
-        connections = [MagicMock() for _ in range(3)]
-        for conn in connections:
-            conn.__enter__.return_value = conn
-            conn.krpc.game_scene = conn.krpc.GameScene.flight
-        connect.side_effect = [ConnectionError("offline"), *connections]
-        planes = [Mock(parts_lost=False, updated_at=None) for _ in connections]
-        aircraft.side_effect = planes
         ids = []
         source = """from asp import Action
 def step(obs, dt): return Action()
 def info(obs): return 'ready'
 """
 
-        def deploy(_callback):
+        def deploy():
             manager = self.manager
             session_id, *_ = manager.request("snapshot")
             self.assertIsNone(manager.request("status")["controller"]["script"])
@@ -76,19 +80,12 @@ def info(obs): return 'ready'
             ids.append(session_id)
             manager.request("deploy", session=session_id, name="test.py", source=source)
 
-        first = Observation(ut=20, vessel_name="Plane")
-        for plane in planes:
-            plane.streams = {"ut": Mock()}
-            plane.connection.add_stream_update_callback.side_effect = deploy
-        planes[0].read.side_effect = [first, Observation(ut=1)]
-        planes[1].read.side_effect = [first, RuntimeError("vessel destroyed")]
-        planes[2].read.return_value = first
-
-        def finish(_callback):
-            deploy(_callback)
+        def finish():
+            deploy()
             stop.is_set.return_value = True
 
-        planes[2].connection.add_stream_update_callback.side_effect = finish
+        flights[0].on_start = flights[1].on_start = deploy
+        flights[2].on_start = finish
 
         console = io.StringIO()
         with tempfile.TemporaryDirectory() as root, chdir(root):
@@ -105,9 +102,9 @@ def info(obs): return 'ready'
                 folder = Path("logs") / session_id
                 self.assertIn(reason, (folder / "server.log").read_text())
                 self.assertTrue((folder / "deployments/001_test.py").exists())
-            for conn, plane in zip(connections, planes):
-                conn.__exit__.assert_called_once()
-                plane.release.assert_called_once()
+            self.assertEqual(backend.closed, 3)
+            for flight in flights:
+                self.assertEqual(flight.releases, 1)
             self.assertIsNone(self.manager.session)
 
     def test_empty_vessel_cannot_reopen_session(self):
@@ -118,7 +115,7 @@ def info(obs): return 'ready'
         stop = Mock()
         stop.is_set.side_effect = [False, False, True]
         stop.wait.side_effect = lambda _: setattr(vessel.parts, "all", [object()])
-        self.assertTrue(self.manager.wait_for_vessel(conn, stop))
+        self.assertTrue(self.manager.wait_for_vessel(KRPCBackend(conn), stop))
         stop.wait.assert_called_once()
 
     def test_waiting_query_returns_error_without_traceback(self):

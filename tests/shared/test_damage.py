@@ -2,12 +2,11 @@ import io
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from asp import Action, Observation
 from asp.aircraft import Aircraft
-from asp.cli import main
-from asp.server import Session
+from asp.session import Session
 
 
 class Destroyed(Exception):
@@ -23,11 +22,6 @@ class DamageTests(unittest.TestCase):
         plane.parts_lost = False
         plane.owned = plane.steering = plane.staging = False
         self.session = Session(plane, Path("test"), plane.log, io.StringIO())
-
-    @patch("asp.cli.start")
-    def test_command(self, start):
-        main(["start-server"])
-        start.assert_called_once_with("127.0.0.1", 50000)
 
     def test_partial_subscriptions_removed_on_repeated_loss(self):
         streams = [Mock() for _ in range(3)]

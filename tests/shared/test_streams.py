@@ -2,19 +2,27 @@ import io
 import json
 import threading
 import unittest
-from contextlib import ExitStack, redirect_stderr
+from contextlib import ExitStack
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from asp import Action, Observation
-from asp.cli import main
-from asp.aircraft import FlightEnded
-from asp.server import Session
+from asp.aircraft import Aircraft
+from asp.backend import FlightEnded
+from asp.session import Session
 
 
 class StreamTests(unittest.TestCase):
     def setUp(self):
-        plane = self.plane = Mock(parts_lost=False, updated_at=None)
+        # Exercise the adapter's real callback registration with offline streams.
+        plane = self.plane = Aircraft.__new__(Aircraft)
+        plane.parts_lost = False
+        plane.updated_at = None
+        plane.connection = Mock()
+        plane.read = Mock()
+        plane.check_flight = Mock()
+        plane.apply = Mock()
+        plane.release = Mock()
         plane.streams = {"ut": Mock()}
         self.records = io.StringIO()
         session = self.session = Session(plane, Path("test"), Mock(), self.records)
@@ -86,9 +94,3 @@ class StreamTests(unittest.TestCase):
             timer.cancel()
         clock.remove_end_callback.assert_called_once()
         self.plane.connection.remove_stream_update_callback.assert_called_once()
-
-    @patch("asp.cli.start")
-    def test_hz_removed(self, start):
-        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            main(["start-server", "--hz", "5"])
-        start.assert_not_called()

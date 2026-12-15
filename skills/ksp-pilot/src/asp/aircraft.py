@@ -2,9 +2,11 @@
 
 import logging
 import time
+from contextlib import ExitStack, contextmanager
 from math import degrees, hypot, sqrt
 
 from . import Action, Engine, Observation, Wheel
+from .backend import FlightEnded
 
 
 def label(value):
@@ -27,8 +29,28 @@ def compile_controls(connection, control):
     return connection.compile(axes)
 
 
-class FlightEnded(Exception):
-    """The next observation belongs to a different flight."""
+@contextmanager
+def connect(host, port):
+    import krpc
+
+    with krpc.connect(name="ASP", address=host, port=port, timeout=10) as connection:
+        yield KRPCBackend(connection)
+
+
+class KRPCBackend:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def ready(self):
+        service = self.connection.krpc
+        if service.game_scene != service.GameScene.flight:
+            return False
+        vessel = self.connection.space_center.active_vessel
+        return vessel is not None and bool(vessel.parts.all)
+
+    def aircraft(self, log):
+        conn = self.connection
+        return Aircraft(conn.space_center, conn.add_stream, conn, log)
 
 
 class Aircraft:
@@ -108,6 +130,33 @@ class Aircraft:
         clock = self.streams["ut"]
         if hasattr(clock, "add_callback"):
             clock.add_callback(self._mark_update)
+
+    def script_objects(self):
+        return {
+            "krpc": self.connection,
+            "space": self.space,
+            "vessel": self.vessel,
+            "control": self.control,
+            "flight": self.flight,
+            "body": self.body,
+        }
+
+    def surface_height(self, lat, lon):
+        return self.body.surface_height(lat, lon)
+
+    @contextmanager
+    def updates(self, notify):
+        clock = self.streams["ut"]
+
+        def ended(_error):
+            notify()
+
+        with ExitStack() as callbacks:
+            self.connection.add_stream_update_callback(notify)
+            callbacks.callback(self.connection.remove_stream_update_callback, notify)
+            clock.add_end_callback(ended)
+            callbacks.callback(clock.remove_end_callback, ended)
+            yield
 
     def _mark_update(self, _ut):
         self.updated_at = time.monotonic()

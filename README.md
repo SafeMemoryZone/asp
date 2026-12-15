@@ -22,9 +22,25 @@ npx skills add SafeMemoryZone/asp --skill ksp-pilot
 
 **Remote play only.** Set kRPC to listen on the game computer's LAN address. If its firewall blocks the connection, allow inbound TCP port 50000 from the agent computer. You can leave the firewall enabled.
 
-## Formatting
+## Development
 
-Run `uv run ruff format` from `skills/ksp-pilot` to format Python code and examples. Use `uv run ruff format --check` to check formatting without changing files.
+GitHub Actions runs `tests/shared` on Linux, macOS and Windows. Each runner also
+runs its own suite in `tests/linux`, `tests/macOS` or `tests/windows`. The tests
+use a fake flight backend and real local command connections. They work without
+KSP or a running kRPC server.
+
+Run the suite for your computer from the repository root. Tests for other
+operating systems are skipped.
+
+```sh
+uv run --project skills/ksp-pilot --python 3.11 --locked python -m unittest discover -s tests -v
+uv run --project skills/ksp-pilot --locked ruff format --check skills/ksp-pilot tests
+```
+
+The CLI and server must run under the same user account. Linux and macOS use a
+Unix socket in `/tmp/asp-<uid>`. Windows uses an authenticated loopback connection
+and stores the port and temporary key in `%LOCALAPPDATA%\asp`. Keep that directory
+private. ASP can execute Python commands with your account's permissions.
 
 ## License
 

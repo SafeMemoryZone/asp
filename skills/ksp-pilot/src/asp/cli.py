@@ -1,49 +1,36 @@
 import argparse
-import fcntl
 import json
 import math
-import socket
 import sys
 import time
 import traceback
 from pathlib import Path
 
-from . import Observation, scripts
+from . import Observation, ipc, scripts
 from .monitor import history
-from .server import endpoint, start
-
-
-def startup_state(address):
-    try:
-        with address.with_suffix(".lock").open("r") as guard:
-            try:
-                fcntl.flock(guard, fcntl.LOCK_SH | fcntl.LOCK_NB)
-            except BlockingIOError:
-                return {"server": {"status": "starting"}}
-    except FileNotFoundError:
-        pass
-    return {"server": {"status": "stopped"}, "connection": {"status": "disconnected"}}
-
-
-def unavailable(address):
-    if startup_state(address)["server"]["status"] != "stopped":
-        return RuntimeError(
-            "ASP is running but not accepting commands. Check asp status "
-            "and wait for startup before retrying."
-        )
-    return RuntimeError("No running server. Run asp start-server first.")
+from .server import start
 
 
 def request(command, **data):
-    with socket.socket(socket.AF_UNIX) as client:
-        client.settimeout(15)
-        address = endpoint()
-        try:
-            client.connect(str(address))
-        except (FileNotFoundError, ConnectionRefusedError):
-            if command == "status":
-                return startup_state(address)
-            raise unavailable(address) from None
+    try:
+        client = ipc.connect()
+    except (FileNotFoundError, ConnectionRefusedError):
+        starting = ipc.running()
+        if command == "status":
+            if starting:
+                return {"server": {"status": "starting"}}
+            return {
+                "server": {"status": "stopped"},
+                "connection": {"status": "disconnected"},
+            }
+        if starting:
+            raise RuntimeError(
+                "ASP is running but not accepting commands. Check asp status "
+                "and wait for startup before retrying."
+            ) from None
+        raise RuntimeError("No running server. Run asp start-server first.") from None
+
+    with client:
         if command in ("query", "deploy"):
             client.settimeout(None)
         client.sendall(json.dumps({"command": command, **data}).encode() + b"\n")

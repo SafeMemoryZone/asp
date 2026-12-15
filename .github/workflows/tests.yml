@@ -1,0 +1,35 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            suite: linux
+          - os: macos-latest
+            suite: macOS
+          - os: windows-latest
+            suite: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      UV_PROJECT: skills/ksp-pilot
+      UV_PYTHON: "3.11"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Shared tests
+        run: uv run --locked python -m unittest discover -s tests/shared -t tests -v
+      - name: ${{ matrix.suite }} tests
+        if: ${{ !cancelled() }}
+        run: uv run --locked python -m unittest discover -s tests/${{ matrix.suite }} -t tests -v
+      - name: Check formatting
+        if: matrix.suite == 'linux'
+        run: uv run --locked ruff format --check skills/ksp-pilot tests

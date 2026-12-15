@@ -2,7 +2,6 @@ import json
 import math
 import threading
 import time
-from contextlib import ExitStack
 from dataclasses import asdict, is_dataclass
 from datetime import UTC, datetime
 from enum import Enum
@@ -10,7 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import scripts
-from .aircraft import FlightEnded
+from .backend import Flight, FlightEnded
 from .context import FlightContext, SessionInfo
 from .monitor import Metrics
 
@@ -35,7 +34,9 @@ def clean(value):
 
 
 class Session:
-    def __init__(self, plane, folder, log, records, host="localhost", port=50000):
+    def __init__(
+        self, plane: Flight, folder, log, records, host="localhost", port=50000
+    ):
         self.plane = plane
         self.folder = folder
         self.last_dt = 0.0
@@ -56,7 +57,7 @@ class Session:
     def _height(self, lat, lon):
         if self.closed:
             raise RuntimeError("Session ended during terrain survey")
-        return self.plane.body.surface_height(lat, lon)
+        return self.plane.surface_height(lat, lon)
 
     def context(self, writable=False, preparing=False):
         return FlightContext(
@@ -230,17 +231,7 @@ class Session:
         # One pending wakeup regardless of how many updates arrive during a
         # step. Never block the kRPC dispatcher with controller code or RPCs.
         pending = threading.Event()
-        connection = self.plane.connection
-        clock = self.plane.streams["ut"]
-
-        def ended(_error):
-            pending.set()
-
-        with ExitStack() as callbacks:
-            connection.add_stream_update_callback(pending.set)
-            callbacks.callback(connection.remove_stream_update_callback, pending.set)
-            clock.add_end_callback(ended)
-            callbacks.callback(clock.remove_end_callback, ended)
+        with self.plane.updates(pending.set):
             # Catch updates between the initial observation and registration.
             pending.set()
             while not stop.is_set():
