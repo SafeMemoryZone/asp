@@ -15,7 +15,7 @@ Work in the installed directory containing this file and `pyproject.toml`. Use `
 
 ## Session workflow
 
-1. **Check the server.** Run `uv run --locked asp status --json` at the start of each session. If stopped and permitted, start it yourself in a persistent terminal with `uv run --locked asp start-server --host 127.0.0.1 --port 50000`. Substitute the KSP machine's address and configured port. Leave the server running across flights. During startup or reconnection, check again until `server.status` is `running`. If waiting, check that kRPC is running and a vessel is loaded.
+1. **Check the server.** Run `uv run --locked asp status --json` at the start of each session. If stopped and permitted, start it yourself in a persistent terminal with `uv run --locked asp start-server --host 127.0.0.1 --port 50000`. Substitute the KSP machine's address and configured port. Leave the server running across flights. During startup or reconnection, check again until `server.status` is `running`. If startup stalls or telemetry is stale, run `asp doctor` for the next step.
 2. **Identify the vessel.** Check the session ID, connection freshness, vessel and active controller. Run `asp observe --raw`. Use the requested mission, vessel configuration and, if needed, `asp query -c '[p.title for p in ctx.vessel.parts.all]'` to distinguish a plane from a rocket. Rocket engines alone do not identify a rocket. Clarify ambiguous cases with the user.
 
 ### Required reading before flight
@@ -50,6 +50,7 @@ Maintain a Markdown notebook across sessions on the ASP host. Keep it separate f
 
 | Need | Command | Result |
 | --- | --- | --- |
+| Diagnose flight readiness | `asp doctor` | Read-only check of ASP, kRPC, vessel and telemetry freshness. Exits 0 when ready or 1 with a diagnostic. |
 | Check session health | `asp status` | Human-readable server, connection, controller and loop metrics |
 | Parse health in a script | `asp status --json` | Same fields as JSON, including startup or stopped state |
 | Check progress | `asp observe` | Active controller's `info()` string, or full JSON if no controller is loaded |

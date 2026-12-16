@@ -52,6 +52,33 @@ def deploy(path):
     print(request("deploy", session=session, source=source, name=path.name))
 
 
+def doctor():
+    state = request("status")
+    status = state["server"]["status"]
+    if status == "stopped":
+        raise RuntimeError("ASP is stopped. Run asp start-server.")
+    if status in ("starting", "initializing"):
+        raise RuntimeError(f"ASP is {status}. Retry in a moment.")
+    connection = state["connection"]
+    if status in ("connecting", "reconnecting"):
+        address = f"{connection['host']}:{connection['port']}"
+        raise RuntimeError(f"ASP is {status}. Check the kRPC server at {address}.")
+    if status == "waiting":
+        raise RuntimeError("kRPC connected. Load a vessel in flight mode.")
+    if status != "running":
+        raise RuntimeError(f"Unexpected ASP state: {status}. Check asp status.")
+    age = state["loop"]["observation_age_seconds"]
+    if age is None:
+        raise RuntimeError("Waiting for the first telemetry update. Retry shortly.")
+    if connection["status"] != "connected":
+        raise RuntimeError(
+            f"Telemetry is {age:.1f}s old. Check KSP and the kRPC connection."
+        )
+    print(
+        f"ASP ready. kRPC connected to {connection['vessel']}. Telemetry age {age:.2f}s."
+    )
+
+
 def show_status(state):
     for section, fields in state.items():
         print(section.title())
@@ -112,6 +139,7 @@ def main(argv=None):
     commands.add_parser(
         "status", help="show session and controller health"
     ).add_argument("--json", action="store_true")
+    commands.add_parser("doctor", help="check flight readiness and suggest next steps")
     logs = commands.add_parser("logs", help="inspect the active or an archived session")
     logs.add_argument("--session", help="directory name inside logs/")
     category = logs.add_mutually_exclusive_group()
@@ -140,6 +168,8 @@ def main(argv=None):
                 if i:
                     time.sleep(max(0, start_time + i - time.monotonic()))
                 print(request("observe", raw=args.raw), flush=True)
+        elif args.command == "doctor":
+            doctor()
         elif args.command == "status":
             state = request("status")
             if args.json:
