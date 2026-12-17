@@ -16,6 +16,16 @@ class Engine:
     thrust: float
     available_thrust: float
     max_thrust: float
+    stage: int = -1
+    decouple_stage: int = -1
+
+
+@dataclass(frozen=True, slots=True)
+class Leg:
+    name: str
+    deployed: bool
+    is_grounded: bool
+    load: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +108,15 @@ class Observation:
     body_radius: float = 0.0
     local_gravity: float = 0.0
     terrain_elevation: float = 0.0
+    legs: tuple[Leg, ...] = ()
+    launch_clamps: int = 0
+    autopilot_engaged: bool = False
+    autopilot_error: float | None = None
+    apoapsis_altitude: float = 0.0
+    periapsis_altitude: float = 0.0
+    time_to_apoapsis: float = 0.0
+    time_to_periapsis: float = 0.0
+    orbital_speed: float = 0.0
 
     @classmethod
     def from_dict(cls, data):
@@ -113,6 +132,7 @@ class Observation:
         if "available_torque" in values:
             values["available_torque"] = tuple(map(tuple, values["available_torque"]))
         values["engines"] = tuple(Engine(**e) for e in values.get("engines", ()))
+        values["legs"] = tuple(Leg(**leg) for leg in values.get("legs", ()))
         values["wheels"] = tuple(Wheel(**w) for w in values.get("wheels", ()))
         return cls(**values)
 
@@ -143,3 +163,4 @@ class Action:
     wheel_steering: float | None = None
     action_groups: dict[int, bool] | None = None
     stage: bool = False
+    expected_stage: int | None = None

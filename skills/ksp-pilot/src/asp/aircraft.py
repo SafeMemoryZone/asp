@@ -5,7 +5,7 @@ import time
 from contextlib import ExitStack, contextmanager
 from math import degrees, hypot, sqrt
 
-from . import Action, Engine, Observation, Wheel
+from . import Action, Engine, Leg, Observation, Wheel
 from .backend import FlightEnded
 
 
@@ -68,18 +68,14 @@ class Aircraft:
         # UT and active_vessel can keep updating after the last part is gone.
         # Keep this subscription independent of engine/wheel stream rebuilds.
         self.all_parts = add_stream(getattr, v.parts, "all")
-        self.body = v.orbit.body
-        self.frame = self.body.reference_frame
+        # Follow the vessel's current orbit, not the orbit object at startup.
+        self.current_body = add_stream(lambda: v.orbit.body)
         self.flight = v.flight()
         self.control = v.control
-        self.previous = None
         self.owned = False
         self.staging = False
         self.steering = False
         self.add = add_stream
-        self.mu = self.body.gravitational_parameter
-        self.radius = self.body.equatorial_radius
-        self.body_name = self.body.name
         self.log = log or logging.getLogger(__name__)
         self.batch = None
         if hasattr(connection, "compile"):
@@ -116,13 +112,23 @@ class Aircraft:
                 if obj is self.control and prop in ("pitch", "roll", "yaw"):
                     key += "_input"
                 self.streams[key] = add_stream(getattr, obj, prop)
-        for key in ("position", "velocity", "angular_velocity"):
-            self.streams[key] = add_stream(getattr(v, key), self.frame)
-        vessel_frame = v.reference_frame
-        self.axes = [
-            add_stream(space.transform_direction, axis, vessel_frame, self.frame)
-            for axis in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
-        ]
+        autopilot = v.auto_pilot
+        # Reading error on a disengaged autopilot can throw in kRPC.
+        self.autopilot_error = add_stream(
+            lambda: autopilot.error if autopilot.engaged else -1.0
+        )
+        self.streams["apoapsis_altitude"] = add_stream(
+            lambda: v.orbit.apoapsis_altitude
+        )
+        self.streams["periapsis_altitude"] = add_stream(
+            lambda: v.orbit.periapsis_altitude
+        )
+        self.streams["time_to_apoapsis"] = add_stream(lambda: v.orbit.time_to_apoapsis)
+        self.streams["time_to_periapsis"] = add_stream(
+            lambda: v.orbit.time_to_periapsis
+        )
+        self.streams["orbital_speed"] = add_stream(lambda: v.orbit.speed)
+        self._set_body(self.current_body())
         self.part_streams = []
         self.parts_lost = False
         self.refresh_parts()
@@ -130,6 +136,21 @@ class Aircraft:
         clock = self.streams["ut"]
         if hasattr(clock, "add_callback"):
             clock.add_callback(self._mark_update)
+
+    def _set_body(self, body):
+        self.body = body
+        self.frame = body.reference_frame
+        self.mu = body.gravitational_parameter
+        self.radius = body.equatorial_radius
+        self.body_name = body.name
+        self.previous = None
+        for key in ("position", "velocity", "angular_velocity"):
+            self.streams[key] = self.add(getattr(self.vessel, key), self.frame)
+        vessel_frame = self.vessel.reference_frame
+        self.axes = [
+            self.add(self.space.transform_direction, axis, vessel_frame, self.frame)
+            for axis in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+        ]
 
     def script_objects(self):
         return {
@@ -166,6 +187,7 @@ class Aircraft:
         self.engines = []
         self.engine_streams = []
         self.wheel_streams = []
+        self.leg_streams = []
         self.fuels = []
         for stream in self.part_streams:
             try:
@@ -209,11 +231,18 @@ class Aircraft:
             ]
 
         parts = self.vessel.parts
-        self.require_parts(parts.all)
+        attached = parts.all
+        self.require_parts(attached)
+        self.part_count = len(attached)
         self.engines = parts.engines
         self.engine_streams = instruments(
             self.engines, "active has_fuel thrust available_thrust max_thrust"
         )
+        for engine, (_, streams) in zip(self.engines, self.engine_streams):
+            for key in ("stage", "decouple_stage"):
+                streams[key] = subscribe(getattr, engine.part, key)
+        self.launch_clamps = len(parts.launch_clamps)
+        self.leg_streams = instruments(parts.legs, "deployed is_grounded load")
         self.wheel_streams = instruments(parts.wheels, "state grounded broken")
         names = {name for engine in self.engines for name in engine.propellant_names}
         resources = self.vessel.resources
@@ -224,11 +253,19 @@ class Aircraft:
         ]
 
     def _read_parts(self):
+        # External staging can leave detached engine streams readable.
+        if not self.parts_dirty and len(self.all_parts()) < self.part_count:
+            self.parts_lost = True
+            self.parts_dirty = True
         if self.parts_dirty:
             self.refresh_parts()
         engines = tuple(
             Engine(name, **{k: f() for k, f in streams.items()})
             for name, streams in self.engine_streams
+        )
+        legs = tuple(
+            Leg(name, **{k: f() for k, f in streams.items()})
+            for name, streams in self.leg_streams
         )
         wheels = tuple(
             Wheel(name, label(s["state"]()), s["grounded"](), s["broken"]())
@@ -236,7 +273,7 @@ class Aircraft:
         )
         # Resource units times kRPC density (kg per resource unit).
         fuel_mass = sum(amount() * density for amount, density in self.fuels)
-        return engines, wheels, fuel_mass
+        return engines, wheels, legs, fuel_mass
 
     @staticmethod
     def require_parts(parts):
@@ -251,6 +288,13 @@ class Aircraft:
         self.require_parts(self.vessel.parts.all if live else self.all_parts())
 
     def read(self):
+        body = self.current_body()
+        if body != self.body:
+            for key in ("position", "velocity", "angular_velocity"):
+                self.streams[key].remove()
+            for axis in self.axes:
+                axis.remove()
+            self._set_body(body)
         values = {key: stream() for key, stream in self.streams.items()}
         for key in ("situation", "sas_mode", "control_input_mode"):
             values[key] = label(values[key])
@@ -275,7 +319,7 @@ class Aircraft:
         rates = [degrees(dot(values["angular_velocity"], axis())) for axis in self.axes]
         for attempt in range(3):
             try:
-                engines, wheels, fuel_mass = self._read_parts()
+                engines, wheels, legs, fuel_mass = self._read_parts()
                 break
             except self.destroyed_error:
                 self.parts_lost = True
@@ -284,7 +328,12 @@ class Aircraft:
                     raise
                 self.log.warning("Lost a part. Refreshing streams on original vessel")
                 self.refresh_parts()
+        error = self.autopilot_error()
         self.previous = Observation(
+            autopilot_engaged=error >= 0,
+            autopilot_error=error if error >= 0 else None,
+            legs=legs,
+            launch_clamps=self.launch_clamps,
             **values,
             vertical_speed=vertical,
             ground_speed=horizontal,
@@ -304,6 +353,12 @@ class Aircraft:
 
     def apply(self, action):
         c = self.control
+        if (
+            action.stage
+            and not self.staging
+            and c.current_stage != action.expected_stage
+        ):
+            raise ValueError("Stage changed before activation. Check current_stage.")
         engines = action.engines
         if type(engines) is bool:
             engines = dict.fromkeys(range(len(self.engines)), engines)

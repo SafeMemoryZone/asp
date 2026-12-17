@@ -37,6 +37,8 @@ class Metrics:
                 "port": session.details.port,
                 "vessel": o.vessel_name,
                 "situation": o.situation,
+                "body": o.body_name,
+                "autopilot_engaged": o.autopilot_engaged,
             },
             "controller": {
                 "script": version.split("_", 1)[1] if version else None,

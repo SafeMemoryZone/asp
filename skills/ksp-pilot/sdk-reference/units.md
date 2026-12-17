@@ -44,6 +44,7 @@ Measure each axis separately. Compare the simulation time of a command change wi
 | Quantity | Calculation or interpretation |
 | --- | --- |
 | Speed | Multiply m/s by 3.6 for km/h. kRPC 0.8.0 reports vessel surface speed for true airspeed. Ground speed is the horizontal component. |
+| Surface velocity | `asp.pilot.surface_velocity(obs)` returns up, north and east in m/s. |
 | Local climb | `dot(position, velocity) / length(position)` in m/s, positive outward. Both vectors use the rotating body frame. |
 | Horizontal speed | `sqrt(max(0, dot(velocity, velocity) - vertical_speed**2))` in m/s. |
 | Acceleration | Change in velocity divided by simulated seconds, in m/s^2. Differencing can amplify noise. Compare `g_force` separately. |
@@ -69,11 +70,15 @@ Implementation references for kRPC 0.8.0 include [control inputs](https://github
 | `g_force`, `mach`, `speed_of_sound` | Load in g, Mach number and m/s |
 | `dynamic_pressure`, `atmospheric_pressure`, `atmospheric_density` | Pa, Pa and kg/m^3 |
 | `vessel_name`, `situation`, `current_stage` | Name, kRPC situation name such as `flying` or `landed`, stage number |
+| `apoapsis_altitude`, `periapsis_altitude` | Metres above sea level. Check orbit type before planning a burn. |
+| `time_to_apoapsis`, `time_to_periapsis`, `orbital_speed` | Seconds to each apsis and inertial speed in m/s. Ignore unavailable or nonfinite readings, especially on escape trajectories. |
+| `autopilot_engaged`, `autopilot_error` | Native kRPC autopilot state and angular error in degrees, None when disengaged |
+| `launch_clamps`, `legs` | Attached clamp count and Leg records with `name`, `deployed`, `is_grounded` and `load` in kN |
 | `body_name`, `body_radius`, `local_gravity` | Celestial body, equatorial radius in metres and GM/r^2 in m/s^2 |
 | `mass`, `fuel_mass` | kg. Fuel estimates use stored propellants for the surveyed engines, excluding intake air. |
 | `thrust`, `available_thrust`, `max_thrust` | Actual, available and maximum thrust in N |
 | `moment_of_inertia`, `available_torque` | Vessel-axis triple in kg m^2 and positive/negative triples in N m |
-| `engines` | Tuple of Engine records with `name`, `active`, `has_fuel`, `thrust`, `available_thrust`, `max_thrust` |
+| `engines` | Tuple of Engine records with `name`, `active`, `has_fuel`, `thrust`, `available_thrust`, `max_thrust`, `stage` and `decouple_stage` |
 | `wheels` | Tuple of Wheel records with `name`, `state`, `grounded`, `broken` |
 | `throttle`, `pitch_input`, `roll_input`, `yaw_input`, `wheel_steering` | Measured normalized control inputs |
 | `pitch_trim`, `roll_trim`, `yaw_trim` | Persistent trim |
@@ -94,6 +99,6 @@ All optional fields default to `None` and preserve current settings. Use finite 
 | `sas_mode` | Available kRPC mode name, e.g. `stability_assist`, `prograde`, `retrograde`, `normal`, `anti_normal`, `radial`, `anti_radial`, `target`, `anti_target`, `maneuver`. Enable SAS first or in the same Action. |
 | `engines` | Boolean for all or zero-based mapping such as `{0: True, 1: False}`. Direct activation leaves the stage counter unchanged. |
 | `action_groups` | Map stock group numbers 0 to 9 to booleans |
-| `stage` | Defaults to False. True activates one stage on a rising edge. Return False before requesting another stage. Check the stage and engine list before and after staging. |
+| `stage`, `expected_stage` | A rising edge requires a positive integer pre-activation counter. Migrate `Action(stage=True)` to e.g. `Action(stage=True, expected_stage=8)` for a plan starting at 8. ASP rejects a mismatch with the live counter. Return False before requesting another stage. |
 
 See the [SDK reference](README.md) for controller timing, navigation and queries.

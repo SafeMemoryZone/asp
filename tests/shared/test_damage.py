@@ -6,7 +6,10 @@ from unittest.mock import Mock
 
 from asp import Action, Observation
 from asp.aircraft import Aircraft
+from asp.scripts import checked
 from asp.session import Session
+
+from .fake_backend import FakeFlight
 
 
 class Destroyed(Exception):
@@ -38,6 +41,55 @@ class DamageTests(unittest.TestCase):
             stream.remove.assert_called_once()
         self.assertEqual(self.plane.part_streams, [])
         self.assertTrue(self.plane.parts_dirty)
+
+    def test_external_separation_drops_readable_booster_streams(self):
+        plane = self.plane
+        flight = FakeFlight()
+        plane.add = flight.add
+        plane.vessel = flight.vessel
+        plane.vessel.resources = Mock(names=[])
+        core, booster = Mock(propellant_names=[]), Mock(propellant_names=[])
+        core.part.title, booster.part.title = "Core", "Booster"
+        parts = plane.vessel.parts = Mock(
+            all=[core.part, booster.part],
+            engines=[core, booster],
+            wheels=[],
+            legs=[],
+            launch_clamps=[],
+        )
+        plane.all_parts = flight.add(getattr, parts, "all")
+        plane.refresh_parts()
+        self.assertEqual(len(plane._read_parts()[0]), 2)
+        self.assertFalse(plane.parts_lost)
+        parts.all, parts.engines = [core.part], [core]
+        self.assertEqual(len(plane._read_parts()[0]), 1)
+        self.assertEqual(plane.engines, [core])
+        self.assertTrue(plane.parts_lost)
+
+    def test_staging_requires_expected_live_stage_and_rising_edge(self):
+        for invalid in (None, True, 0, -1, 2.0):
+            with (
+                self.subTest(stage=invalid),
+                self.assertRaisesRegex(ValueError, "expected_stage"),
+            ):
+                checked(Action(stage=True, expected_stage=invalid))
+        plane = self.plane
+        plane.control = Mock(current_stage=3)
+        plane.batch = None
+        plane.refresh_parts = Mock()
+        action = checked(Action(stage=True, expected_stage=4, throttle=1))
+        with self.assertRaisesRegex(ValueError, "Stage changed"):
+            plane.apply(action)
+        plane.control.activate_next_stage.assert_not_called()
+        self.assertFalse(plane.owned)
+        plane.control.current_stage = 4
+        plane.apply(action)
+        plane.control.current_stage = 3
+        plane.apply(action)
+        plane.control.activate_next_stage.assert_called_once()
+        plane.apply(Action())
+        plane.apply(Action(stage=True, expected_stage=3))
+        self.assertEqual(plane.control.activate_next_stage.call_count, 2)
 
     def test_loss_invalidates_pending_action(self):
         plane = self.plane
@@ -100,6 +152,10 @@ class DamageTests(unittest.TestCase):
         plane.previous = None
         plane.axes = [Mock(return_value=(1, 0, 0))] * 3
         plane.mu = plane.radius = 1
+        plane.launch_clamps = 0
+        plane.autopilot_error = lambda: -1
+        plane.body = object()
+        plane.current_body = lambda: plane.body
         plane.body_name = "Kerbin"
         obs = Observation()
         plane.streams = {
@@ -115,7 +171,7 @@ class DamageTests(unittest.TestCase):
             )
         }
         plane.streams["position"] = Mock(return_value=(1, 0, 0))
-        plane._read_parts = Mock(side_effect=[Destroyed, Destroyed, ((), (), 12)])
+        plane._read_parts = Mock(side_effect=[Destroyed, Destroyed, ((), (), (), 12)])
         plane._subscribe_parts = Mock()
         self.assertEqual(plane.read().fuel_mass, 12)
         self.assertEqual(plane._subscribe_parts.call_count, 2)

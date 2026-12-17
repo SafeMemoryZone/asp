@@ -53,3 +53,14 @@ class CliTests(unittest.TestCase):
             with self.subTest(status=status), redirect_stderr(io.StringIO()) as error:
                 self.assertEqual(main(["doctor"]), 1)
                 self.assertIn(hint, error.getvalue())
+
+    @patch("asp.cli.request")
+    def test_query_timeout_and_cancel(self, request):
+        request.return_value = 10
+        with redirect_stdout(io.StringIO()):
+            main(["query", "--timeout", "3", "-c", "ctx.space.ut"])
+            self.assertEqual(request.call_args.kwargs["timeout"], 3)
+            main(["cancel", "abc"])
+            request.assert_called_with("cancel", id="abc")
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            main(["query", "--timeout", "0", "-c", "ctx.space.ut"])

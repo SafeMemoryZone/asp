@@ -1,21 +1,56 @@
 import math
 import unittest
+from types import SimpleNamespace
 
 from asp import Observation
+from asp.context import readonly
 from asp.pilot import (
     bearing_to,
     distance_to,
     ground_track,
     heading_error,
     runway_offset,
+    surface_velocity,
 )
 
 
 class NavigationTests(unittest.TestCase):
+    def test_read_only_orbit_and_node_queries(self):
+        frame = object()
+        orbit = readonly(
+            SimpleNamespace(
+                position_at=lambda ut, ref: (ut, 0, 0),
+                speed_at=lambda ut: 100 + ut,
+                orbital_speed_at=lambda ut: 100 + ut,
+            )
+        )
+        node = readonly(
+            SimpleNamespace(
+                burn_vector=lambda ref: (1, 2, 3) if ref is frame else None,
+                remaining_burn_vector=lambda ref: (0, 0, 1),
+                remove=lambda: None,
+            )
+        )
+        self.assertEqual(orbit.position_at(10, readonly(frame)), (10, 0, 0))
+        self.assertEqual(orbit.speed_at(10), 110)
+        self.assertEqual(orbit.orbital_speed_at(10), 110)
+        self.assertEqual(node.burn_vector(readonly(frame)), (1, 2, 3))
+        self.assertEqual(node.remaining_burn_vector(readonly(frame)), (0, 0, 1))
+        with self.assertRaises(PermissionError):
+            node.remove()
+
     def test_shortest_turn(self):
         self.assertEqual(heading_error(1, 359), 2)
         self.assertEqual(heading_error(359, 1), -2)
         self.assertEqual(heading_error(180, 0), -180)
+
+    def test_surface_velocity_up_north_east(self):
+        obs = Observation(
+            latitude=0, longitude=90, velocity=(-3, 2, -1), vertical_speed=-1
+        )
+        up, north, east = surface_velocity(obs)
+        self.assertEqual((up, north), (-1, 2))
+        self.assertAlmostEqual(east, 3)
 
     def test_track_ignores_vertical_velocity(self):
         self.assertIsNone(ground_track(Observation(velocity=(120, 0, 0.001))))

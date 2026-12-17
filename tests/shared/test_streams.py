@@ -3,13 +3,17 @@ import json
 import threading
 import unittest
 from contextlib import ExitStack
+from dataclasses import asdict
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 from asp import Action, Observation
 from asp.aircraft import Aircraft
 from asp.backend import FlightEnded
 from asp.session import Session
+
+from .fake_backend import FakeFlight
 
 
 class StreamTests(unittest.TestCase):
@@ -94,3 +98,125 @@ class StreamTests(unittest.TestCase):
             timer.cancel()
         clock.remove_end_callback.assert_called_once()
         self.plane.connection.remove_stream_update_callback.assert_called_once()
+
+    def test_same_vessel_enters_mun_frame_without_redeploying(self):
+        flight = FakeFlight()
+        v = flight.vessel
+        leg = SimpleNamespace(
+            part=SimpleNamespace(title="LT-2"), deployed=True, is_grounded=False, load=0
+        )
+        engine = SimpleNamespace(
+            part=SimpleNamespace(title="Poodle", stage=2, decouple_stage=1),
+            active=True,
+            has_fuel=True,
+            thrust=0,
+            available_thrust=250000,
+            max_thrust=250000,
+            propellant_names=[],
+        )
+        v.parts = SimpleNamespace(
+            all=[leg.part, engine.part],
+            engines=[engine],
+            wheels=[],
+            legs=[leg],
+            launch_clamps=[],
+        )
+        v.auto_pilot = SimpleNamespace(engaged=False)
+        v.resources = SimpleNamespace(names=[])
+        v.control = SimpleNamespace()
+        v.flight = lambda: SimpleNamespace()
+        v.reference_frame = object()
+        v.position = lambda frame: (frame, 0, 0)
+        v.velocity = lambda frame: (0, frame, 0)
+        v.angular_velocity = lambda frame: (0, 0, frame)
+        v.orbit = SimpleNamespace(
+            speed=1200,
+            apoapsis_altitude=90000,
+            periapsis_altitude=80000,
+            time_to_apoapsis=100,
+            time_to_periapsis=60,
+            body=SimpleNamespace(
+                name="Kerbin",
+                reference_frame=10,
+                gravitational_parameter=100,
+                equatorial_radius=9,
+                surface_height=lambda lat, lon: 42,
+            ),
+        )
+        space = SimpleNamespace(
+            active_vessel=v, ut=1, transform_direction=lambda axis, src, dst: axis
+        )
+        conn = SimpleNamespace(
+            krpc=SimpleNamespace(game_scene=1, GameScene=SimpleNamespace(flight=1))
+        )
+        plane = Aircraft(space, flight.add, conn)
+        for key in plane.streams.keys() - {
+            "ut",
+            "apoapsis_altitude",
+            "periapsis_altitude",
+            "time_to_apoapsis",
+            "time_to_periapsis",
+            "orbital_speed",
+            "position",
+            "velocity",
+            "angular_velocity",
+        }:
+            plane.streams[key] = Mock(return_value=getattr(Observation(), key))
+        session = Session(plane, Path("test"), Mock(), self.records)
+        session.latest = plane.read()
+        self.assertFalse(session.latest.autopilot_engaged)
+        self.assertIsNone(session.latest.autopilot_error)
+        self.assertEqual(session.latest.orbital_speed, 1200)
+        session.ctx = session.context(writable=True)
+        session.module = controller = Mock(_step_ctx=True)
+        controller.step.return_value = Action()
+        plane.apply = Mock()
+        session.first_action = Action(throttle=1)
+        self.assertEqual(session.ctx.terrain.height(0, 0), 42)
+        old = [
+            *plane.axes,
+            *(plane.streams[k] for k in ("position", "velocity", "angular_velocity")),
+        ]
+        v.orbit = SimpleNamespace(
+            speed=1200,
+            apoapsis_altitude=90000,
+            periapsis_altitude=80000,
+            time_to_apoapsis=100,
+            time_to_periapsis=60,
+            body=SimpleNamespace(
+                name="Mun",
+                reference_frame=5,
+                gravitational_parameter=50,
+                equatorial_radius=4,
+                surface_height=lambda lat, lon: 7,
+            ),
+        )
+        v.orbit.speed = 450
+        v.auto_pilot.engaged = True
+        v.auto_pilot.error = 1.3
+        leg.is_grounded, leg.load = True, 12
+        space.ut = 2
+        session.tick()
+        obs = session.latest
+        self.assertEqual(
+            (obs.body_name, obs.body_radius, obs.local_gravity), ("Mun", 4, 2)
+        )
+        connection = session.request("status")["connection"]
+        self.assertEqual(connection["body"], "Mun")
+        self.assertTrue(connection["autopilot_engaged"])
+        self.assertTrue(obs.autopilot_engaged)
+        self.assertEqual(obs.autopilot_error, 1.3)
+        self.assertEqual(obs.orbital_speed, 450)
+        self.assertEqual(obs.engines[0].decouple_stage, 1)
+        self.assertTrue(obs.legs[0].is_grounded)
+        self.assertEqual(obs.legs[0].load, 12)
+        self.assertEqual(Observation.from_dict(asdict(obs)), obs)
+        self.assertEqual(obs.velocity, (0, 5, 0))
+        self.assertEqual(obs.angular_velocity, (0, 0, 5))
+        self.assertEqual(obs.acceleration, (0, 0, 0))
+        self.assertTrue(all(stream not in flight.subscriptions for stream in old))
+        self.assertIs(session.ctx.body, v.orbit.body)
+        self.assertEqual(session.ctx.terrain.height(0, 0), 7)
+        self.assertEqual(session.context().body.name, "Mun")
+        controller.step.assert_called_once_with(obs, 1, session.ctx)
+        plane.apply.assert_called_once_with(Action())

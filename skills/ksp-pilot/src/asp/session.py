@@ -2,6 +2,7 @@ import json
 import math
 import threading
 import time
+import uuid
 from dataclasses import asdict, is_dataclass
 from datetime import UTC, datetime
 from enum import Enum
@@ -43,6 +44,8 @@ class Session:
         self.log = log
         self.records = records
         self.lock = threading.Lock()
+        self.queries = {}
+        self.query_lock = threading.Lock()
         self.latest = None
         self.module = self.version = self.ctx = None
         self.first_action = None
@@ -135,11 +138,51 @@ class Session:
             self.teardown(candidate, ctx)
             raise
 
+    def query(self, source, filename, inline, write=False, timeout=None):
+        if timeout is not None and (type(timeout) is not int or timeout <= 0):
+            raise ValueError("Query timeout must be a positive number of seconds")
+        key = uuid.uuid4().hex
+        with self.lock:
+            if self.closed:
+                raise RuntimeError("Session ended")
+            ctx = self.context(write is True)
+            if timeout is not None:
+                ctx._deadline = time.monotonic() + timeout
+            with self.query_lock:
+                self.queries[key] = (filename, ctx)
+        try:
+            self.log.info("Query %s %r write=%s", key, filename, write)
+            result = clean(scripts.query(ctx, source, filename, inline))
+            ctx.check_cancelled()
+            json.dumps(result, allow_nan=False)
+            return result
+        finally:
+            with self.query_lock:
+                del self.queries[key]
+
+    def cancel_queries(self):
+        with self.query_lock:
+            for _, ctx in self.queries.values():
+                ctx._cancelled = True
+
     def request(self, command, **data):
         if self.closed:
             raise RuntimeError("Session ended")
         if command == "status":
-            return self.metrics.snapshot(self)
+            state = self.metrics.snapshot(self)
+            with self.query_lock:
+                if self.queries:
+                    state["queries"] = {
+                        key: name for key, (name, _) in self.queries.items()
+                    }
+            return state
+        if command == "cancel":
+            key = data["id"]
+            with self.query_lock:
+                if key not in self.queries:
+                    raise ValueError("Unknown query ID. Check asp status.")
+                self.queries[key][1]._cancelled = True
+            return f"Cancellation requested for {key}"
         if command == "deploy":
             if data.pop("session", None) != self.details.id:
                 raise RuntimeError(
@@ -147,13 +190,7 @@ class Session:
                 )
             return self.deploy(**data)
         if command == "query":
-            writable = data.pop("write", False) is True
-            self.log.info("Query %r write=%s", data["filename"], writable)
-            # Request handlers run in separate threads. Keep network I/O out
-            # of the control lock, especially multi-point terrain surveys.
-            result = clean(scripts.query(self.context(writable), **data))
-            json.dumps(result, allow_nan=False)
-            return result
+            return self.query(**data)
         if command == "observe" and data.get("raw"):
             return json.dumps(clean(self.latest), allow_nan=False)
         if command == "snapshot":
@@ -187,6 +224,19 @@ class Session:
             self.plane.check_flight()
             obs = self.plane.read()
             dt = obs.ut - self.latest.ut
+            if obs.body_name != self.latest.body_name:
+                self.log.info(
+                    "Body changed from %s to %s", self.latest.body_name, obs.body_name
+                )
+                self.generation += 1
+                self.cancel_queries()
+                # Isolate late results from surveys still using the old cache.
+                self.height = lru_cache(8192)(self._height)
+                self.first_action = None
+                if self.ctx is not None:
+                    self.ctx._access(self.plane, True)
+                    self.ctx._height = self.height
+                    self.ctx.observation = obs
             self.latest = obs
             self.observed_at = self.plane.updated_at or time.monotonic()
             if self.plane.parts_lost:
@@ -246,6 +296,7 @@ class Session:
             if self.closed:
                 return
             self.closed = True
+            self.cancel_queries()
             self.height.cache_clear()
             if self.module is not None or self.plane.owned:
                 self.unload()

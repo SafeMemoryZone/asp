@@ -60,11 +60,18 @@ Validation and setup expose guarded kRPC objects. Prepared controllers receive t
 | `ctx.space`, `ctx.space_center` | SpaceCenter service |
 | `ctx.vessel`, `ctx.control`, `ctx.flight`, `ctx.body` | Session vessel, controls, default flight object and celestial body |
 | `ctx.session` | Immutable `id`, `directory`, `host`, `port` |
+| `ctx.check_cancelled()` | Raise on cancellation or timeout. Call before writes and in query loops. |
 | `ctx.log` | Python logger attached to the session |
 | `ctx.writable` | Whether live, unrestricted kRPC objects are exposed |
 | `ctx.navigation`, `ctx.terrain` | Helpers anchored to the snapshot at access time |
 
 Use trusted code only. Default queries, setup, trial steps and info use guarded property reads and common observation methods. Normal live steps and `asp query --write` receive raw access. Use `ctx.writable` before direct operations that cannot run during validation. Never close the shared connection. Prefer returning an Action so validation and logs capture the intent. Python runs in process and the guards do not isolate untrusted code.
+
+## Changing spheres of influence
+
+When the same vessel changes bodies, ASP keeps the session, logs and controller. It refreshes `ctx.body`, frame-dependent streams, gravity and terrain data. The first acceleration sample in the new frame is zero. ASP discards a pending first action and runs the controller on the next advancing tick. It rejects deployments still being validated and requests cancellation of queries using the old body.
+
+Controller globals and custom streams created in `setup` survive. Reacquire frame-dependent targets and handles when `obs.body_name` changes. Avoid retaining terrain helpers or body-specific streams across crossings. Verify the new body before acting.
 
 ## Accessing additional telemetry
 
@@ -154,7 +161,31 @@ def query(ctx: FlightContext):
     }
 ```
 
-Run `asp query file.py` or `asp query -c 'ctx.control.sas'`. Return JSON-compatible values. Dataclasses, sequences and enums are converted automatically. Return selected fields from remote objects. Queries have a fresh namespace and share the server connection, with no control-loop lock. Writes are immediate and independent of Action logging. Use an authorized query file with `--write` for an exceptional one-time change. Long queries continue on the server if the CLI disconnects.
+Run `asp query file.py` or `asp query -c 'ctx.control.sas'`. Return JSON-compatible values. Dataclasses, sequences and enums are converted automatically. Return selected fields from remote objects. Queries have a fresh namespace and share the server connection, and run outside the control-loop lock. Writes are immediate and independent of Action logging. Use an authorized query file with `--write` for an exceptional one-time change. Long queries continue on the server if the CLI disconnects.
+
+**Never poll `ctx.observation` inside a query.** It stays fixed for that invocation, as do the inputs to `ctx.navigation`. Prefer separate short queries or `asp observe --raw --seconds 5`. For a necessary wait, read live properties such as `ctx.space.ut` or `ctx.vessel.orbit.body.name`, sleep between reads and enforce a `time.monotonic()` deadline even when simulation time stops. A deadline checked between calls cannot interrupt a blocking RPC. Remove manually created streams in `finally`.
+
+### Timeouts and cancellation
+
+Run `asp query inspection.py --timeout 30` for a 30-second wall-clock budget. Omit the option for no deadline. In another terminal, `asp status --json` lists active query IDs and filenames under `queries`. Use `asp cancel ID` to request cancellation of one query. Check status again to confirm it finished.
+
+```python
+import time
+
+
+def query(ctx):
+    start = ctx.space.ut
+    while ctx.space.ut < start + 2:
+        ctx.check_cancelled()
+        time.sleep(0.1)
+    return ctx.space.ut
+```
+
+Deadlines and cancellation are cooperative. ASP also checks when reading `ctx.observation`, sampling terrain and returning a result. A blocked RPC or loop without checkpoints can continue past a deadline. Use `try/finally` for cleanup. Neither cancellation nor timeout rolls back writes. Verify controls afterward.
+
+### Orbital reads
+
+Read-only queries support `orbit.position_at(ut, frame)`, `orbit.speed_at(ut)` (also `orbital_speed_at`), `node.burn_vector(frame)` and `node.remaining_burn_vector(frame)`. See [rocket operations](../guides/rockets.md) for frame selection, staging and native autopilot cleanup.
 
 - `ctx.navigation.distance_to(lat, lon)` returns great-circle metres. `bearing_to(lat, lon)` returns initial degrees clockwise from north. `heading_error(target)` returns a signed difference in [-180, 180). `destination(heading, distance)` returns a latitude/longitude pair using the current body's radius.
 - `ctx.terrain.height(lat, lon)` returns kRPC surface height in metres. The session caches repeated coordinates. `profile(heading=None, distance=10000, samples=51)` includes both endpoints and returns distance, latitude, longitude and elevation for each sample.
@@ -173,7 +204,7 @@ Start coarse. A grid needs `(2 * ceil(radius / resolution) + 1)**2` points. Surv
 
 ## Recover from damage or loss of telemetry
 
-If a part stream disappears, ASP retries subscriptions on the original vessel. Unexpected part loss invalidates engine indices, so ASP unloads the controller and attempts to release controls. Check `asp status --json`, `asp observe --raw` and `asp logs --errors` before redeploying. Recount engines and inspect thrust, wheel condition and actual control inputs. Never assume a release succeeded after object loss.
+If the attached part count drops outside ASP staging, ASP rebuilds part subscriptions even when detached engines still report values. If a part stream disappears, ASP retries subscriptions on the original vessel. Unexpected part loss invalidates engine indices, so ASP unloads the controller and attempts to release controls. Check `asp status --json`, `asp observe --raw` and `asp logs --errors` before redeploying. Recount engines and inspect thrust, wheel condition and actual control inputs. Never assume a release succeeded after object loss.
 
 A vessel with zero parts ends the flight even when kRPC still reports `flying` and simulation time advances. ASP checks the part list during deployment and waits for a vessel with parts before opening another session. An intact glider can have zero engines.
 

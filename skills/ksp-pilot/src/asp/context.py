@@ -1,6 +1,7 @@
 """Per-script access to the shared flight and snapshot-based geographic helpers."""
 
 import math
+import time
 from contextlib import ExitStack
 from dataclasses import dataclass
 from enum import Enum
@@ -110,6 +111,11 @@ _READ_METHODS = frozenset(
         "position",
         "velocity",
         "angular_velocity",
+        "position_at",
+        "speed_at",
+        "orbital_speed_at",
+        "burn_vector",
+        "remaining_burn_vector",
         "direction",
         "rotation",
         "flight",
@@ -188,12 +194,29 @@ class FlightContext:
         height=None,
         preparing=False,
     ):
-        self.observation = observation
+        self._observation = observation
+        self._cancelled = False
+        self._deadline = None
         self.session = session
         self.log = log
         self._streams = ExitStack()
         self._access(plane, writable, preparing)
         self._height = height or lru_cache(8192)(plane.surface_height)
+
+    def check_cancelled(self):
+        if self._cancelled:
+            raise RuntimeError("Query cancelled")
+        if self._deadline is not None and time.monotonic() >= self._deadline:
+            raise TimeoutError("Query timed out")
+
+    @property
+    def observation(self):
+        self.check_cancelled()
+        return self._observation
+
+    @observation.setter
+    def observation(self, value):
+        self._observation = value
 
     def _access(self, plane, writable, preparing=False):
         self.writable = writable
@@ -226,4 +249,8 @@ class FlightContext:
 
     @property
     def terrain(self):
-        return Terrain(self.navigation, self._height)
+        def height(lat, lon):
+            self.check_cancelled()
+            return self._height(lat, lon)
+
+        return Terrain(self.navigation, height)

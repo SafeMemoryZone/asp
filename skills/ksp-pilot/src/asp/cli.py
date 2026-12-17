@@ -136,6 +136,12 @@ def main(argv=None):
         "-c", dest="expression", help="Python expression with ctx in scope"
     )
     query.add_argument("--write", action="store_true", help="allow raw kRPC writes")
+    query.add_argument(
+        "--timeout", type=positive, help="cooperative timeout in seconds"
+    )
+    commands.add_parser(
+        "cancel", help="request query cancellation by ID from asp status"
+    ).add_argument("id")
     commands.add_parser(
         "status", help="show session and controller health"
     ).add_argument("--json", action="store_true")
@@ -176,6 +182,8 @@ def main(argv=None):
                 print(json.dumps(state))
             else:
                 show_status(state)
+        elif args.command == "cancel":
+            print(request("cancel", id=args.id))
         elif args.command == "query":
             inline = args.expression is not None
             result = request(
@@ -186,6 +194,7 @@ def main(argv=None):
                 filename="<expression>" if inline else args.path.name,
                 inline=inline,
                 write=args.write,
+                timeout=args.timeout,
             )
             print(json.dumps(result, ensure_ascii=False, allow_nan=False))
         elif args.command == "logs":

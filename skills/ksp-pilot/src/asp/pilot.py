@@ -31,12 +31,18 @@ def heading_error(target: float, current: float) -> float:
     return (target - current + 180) % 360 - 180
 
 
-def ground_track(obs: Observation) -> float | None:
-    """Direction of horizontal travel clockwise from north, or None below 0.1 m/s."""
+def surface_velocity(obs: Observation) -> tuple[float, float, float]:
+    """Surface-relative up, north and east components in m/s."""
     lat, lon = radians(obs.latitude), radians(obs.longitude)
     x, y, z = obs.velocity
     east = z * cos(lon) - x * sin(lon)
     north = y * cos(lat) - (x * cos(lon) + z * sin(lon)) * sin(lat)
+    return obs.vertical_speed, north, east
+
+
+def ground_track(obs: Observation) -> float | None:
+    """Direction of horizontal travel clockwise from north, or None below 0.1 m/s."""
+    _, north, east = surface_velocity(obs)
     if hypot(east, north) < 0.1:
         return None
     return degrees(atan2(east, north)) % 360

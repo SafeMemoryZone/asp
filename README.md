@@ -9,7 +9,7 @@ for each vessel and use those findings on the next flight.
 
 These are mission ideas to try. The bundled controllers cover takeoff and
 cruise. The backflip and landing challenges need custom controllers, and
-rocket operations are untested.
+rocket flight experience is limited.
 
 **Take off, do a backflip and stick the landing**
 
@@ -56,12 +56,12 @@ Compare the report with the vessel in KSP before asking the agent to fly.
 
 | Capability | What's included |
 | --- | --- |
-| Flight monitoring | Live telemetry, engine checks and flight logs |
+| Flight monitoring | Live telemetry, orbital speed and apsides, engine and landing leg checks, native autopilot status and flight logs |
 | Terrain surveys | Elevation profiles along a heading and grids around the vessel |
 | Aircraft control | [Takeoff](skills/ksp-pilot/examples/takeoff/takeoff.py) and [cruise](skills/ksp-pilot/examples/cruise/cruise.py) examples that need tuning for your aircraft |
 | Mid-flight updates | Replace the active controller without restarting the server |
 | Flight notebook | Vessel-specific Markdown notes stored separately from the installed skill |
-| Rockets | [Untested](skills/ksp-pilot/guides/rockets.md). No rocket-specific flight procedures yet. |
+| Rockets | [Rocket guide](skills/ksp-pilot/guides/rockets.md) based on a Kerbal X flight to the Mun. Return flight unverified. |
 
 ## How it works
 
@@ -72,6 +72,15 @@ while the agent reviews the results and prepares an update.
 
 Each replacement starts with fresh Python state. If ASP rejects an update
 during validation, the previous controller keeps running.
+
+When a vessel crosses into another body's sphere of influence, ASP updates the
+reference frame and terrain data in the same session. Controllers keep running.
+Review the [SDK guidance](skills/ksp-pilot/sdk-reference/README.md#changing-spheres-of-influence)
+if your controller stores targets or custom streams.
+
+**Staging change.** Controllers that stage must now supply the planned stage
+counter, for example `Action(stage=True, expected_stage=8)`. See the
+[rocket guide](skills/ksp-pilot/guides/rockets.md) before launching.
 
 ## Security
 
@@ -109,6 +118,7 @@ ready or 1 with a diagnostic if a check fails. For details, run
 | Symptom | What to check |
 | --- | --- |
 | ASP is stopped | Ask your agent to start the ASP server. For remote play, include the game computer's LAN address. |
+| A query is stuck | Find its ID with `uv run --locked asp status`, then run `uv run --locked asp cancel ID`. [Cancellation and timeouts](skills/ksp-pilot/sdk-reference/README.md#timeouts-and-cancellation) require checkpoints and cannot interrupt a blocked kRPC call. |
 | ASP is waiting | kRPC is connected. Load a vessel in flight mode. |
 | Remote connection fails | Check the kRPC listening address. If the firewall blocks the connection, allow inbound TCP port `50000` from the agent computer only. |
 | The controller reports unexpected values | Run `uv run --locked asp observe --raw` to inspect telemetry directly, then `uv run --locked asp logs --last 50` to review recent events. |

@@ -47,6 +47,10 @@ def checked(action, observation=None):
             continue
         if type(value) is not bool:
             raise TypeError(f"{key} must be boolean")
+    if action.stage and (
+        type(action.expected_stage) is not int or action.expected_stage <= 0
+    ):
+        raise ValueError("Staging requires a positive expected_stage")
     if action.sas_mode is not None and (
         action.sas_mode not in SAS_MODES or action.sas is False
     ):

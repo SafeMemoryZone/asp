@@ -31,9 +31,9 @@ class FakeFlight:
     def surface_height(self, lat, lon):
         return 42.0
 
-    def add(self, getter, obj, key):
+    def add(self, getter, *args):
         def read():
-            return getter(obj, key)
+            return getter(*args)
 
         self.subscriptions.append(read)
         read.remove = lambda: self.subscriptions.remove(read)
