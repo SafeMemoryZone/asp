@@ -157,6 +157,7 @@ class DamageTests(unittest.TestCase):
         plane.body = object()
         plane.current_body = lambda: plane.body
         plane.body_name = "Kerbin"
+        plane.frame_epoch = 0
         obs = Observation()
         plane.streams = {
             key: Mock(return_value=getattr(obs, key))

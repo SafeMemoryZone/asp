@@ -71,7 +71,7 @@ Use trusted code only. Default queries, setup, trial steps and info use guarded 
 
 When the same vessel changes bodies, ASP keeps the session, logs and controller. It refreshes `ctx.body`, frame-dependent streams, gravity and terrain data. The first acceleration sample in the new frame is zero. ASP discards a pending first action and runs the controller on the next advancing tick. It rejects deployments still being validated and requests cancellation of queries using the old body.
 
-Controller globals and custom streams created in `setup` survive. Reacquire frame-dependent targets and handles when `obs.body_name` changes. Avoid retaining terrain helpers or body-specific streams across crossings. Verify the new body before acting.
+Controller globals and custom streams created in `setup` survive. Reacquire frame-dependent targets and handles when `obs.frame_epoch` changes, even on return to a previous body. Avoid retaining terrain helpers or body-specific streams across crossings. Verify the new body before acting.
 
 ## Accessing additional telemetry
 
@@ -127,6 +127,7 @@ Import these functions from `asp.pilot`. Coordinates and true headings are in de
 
 | Function | Result |
 | --- | --- |
+| `remaining_delta_v(remaining, burn)` | Signed m/s along the original nonzero burn vector. Supply two finite triples in the same inertial frame. Cut thrust at or before zero even with transverse error. |
 | `ground_track(obs)` | Course over the surface from rotating-frame velocity projected onto local east and north. Returns `None` below 0.1 m/s horizontal speed. |
 | `heading_error(target, current)` | Shortest turn in degrees in `[-180, 180)`. Positive means right. |
 | `distance_to(obs, lat, lon)` | Great-circle surface distance in metres. Requires positive `body_radius`. |

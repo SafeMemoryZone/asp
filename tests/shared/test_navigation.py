@@ -9,6 +9,7 @@ from asp.pilot import (
     distance_to,
     ground_track,
     heading_error,
+    remaining_delta_v,
     runway_offset,
     surface_velocity,
 )
@@ -38,6 +39,17 @@ class NavigationTests(unittest.TestCase):
         self.assertEqual(node.remaining_burn_vector(readonly(frame)), (0, 0, 1))
         with self.assertRaises(PermissionError):
             node.remove()
+
+    def test_remaining_delta_v_ignores_transverse_error(self):
+        burn = (3, 4, 0)
+        self.assertAlmostEqual(remaining_delta_v((3, 4, 6.6), burn), 5)
+        self.assertEqual(remaining_delta_v((0, 0, 6.6), burn), 0)
+        self.assertAlmostEqual(remaining_delta_v((-3, -4, 6.6), burn), -5)
+        for invalid in ((0, 0, 0), (1, 2), (math.inf, 0, 0)):
+            with self.assertRaises(ValueError):
+                remaining_delta_v(burn, invalid)
+        with self.assertRaises(ValueError):
+            remaining_delta_v((0, 0, math.nan), burn)
 
     def test_shortest_turn(self):
         self.assertEqual(heading_error(1, 359), 2)

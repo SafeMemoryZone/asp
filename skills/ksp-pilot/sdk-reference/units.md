@@ -66,6 +66,8 @@ Implementation references for kRPC 0.8.0 include [control inputs](https://github
 | `latitude`, `longitude`, `heading`, `pitch`, `roll`, `angle_of_attack`, `sideslip_angle` | Degrees |
 | `airspeed`, `vertical_speed`, `ground_speed`, `horizontal_speed` | True airspeed, signed climb, and two names for horizontal surface-relative speed, all m/s |
 | `pitch_rate`, `roll_rate`, `yaw_rate` | Degrees/s projected onto vessel right, forward and down axes, respectively. Use `body_rates(obs)` for pilot signs. |
+| `frame_epoch` | Starts at zero per flight session and increments on each detected body change. Pair with the session ID. Independent streams can still differ in sample time. |
+| `position` | Metres from the body centre in the rotating body frame. Older snapshots default to the zero vector, which cannot establish a valid radius. |
 | `velocity`, `acceleration`, `angular_velocity` | Tuples in the rotating body frame, m/s, m/s^2 and rad/s. Acceleration is a finite difference, zero without a positive interval. |
 | `g_force`, `mach`, `speed_of_sound` | Load in g, Mach number and m/s |
 | `dynamic_pressure`, `atmospheric_pressure`, `atmospheric_density` | Pa, Pa and kg/m^3 |

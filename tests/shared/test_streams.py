@@ -163,7 +163,9 @@ class StreamTests(unittest.TestCase):
         }:
             plane.streams[key] = Mock(return_value=getattr(Observation(), key))
         session = Session(plane, Path("test"), Mock(), self.records)
+        kerbin_orbit = v.orbit
         session.latest = plane.read()
+        self.assertEqual(session.latest.frame_epoch, 0)
         self.assertFalse(session.latest.autopilot_engaged)
         self.assertIsNone(session.latest.autopilot_error)
         self.assertEqual(session.latest.orbital_speed, 1200)
@@ -211,6 +213,8 @@ class StreamTests(unittest.TestCase):
         self.assertTrue(obs.legs[0].is_grounded)
         self.assertEqual(obs.legs[0].load, 12)
         self.assertEqual(Observation.from_dict(asdict(obs)), obs)
+        self.assertEqual(obs.frame_epoch, 1)
+        self.assertEqual(obs.position, (5, 0, 0))
         self.assertEqual(obs.velocity, (0, 5, 0))
         self.assertEqual(obs.angular_velocity, (0, 0, 5))
         self.assertEqual(obs.acceleration, (0, 0, 0))
@@ -220,3 +224,14 @@ class StreamTests(unittest.TestCase):
         self.assertEqual(session.context().body.name, "Mun")
         controller.step.assert_called_once_with(obs, 1, session.ctx)
         plane.apply.assert_called_once_with(Action())
+
+        space.ut = 3
+        session.tick()
+        self.assertEqual(session.latest.frame_epoch, 1)
+        v.orbit = kerbin_orbit
+        space.ut = 4
+        session.tick()
+        self.assertEqual(session.latest.frame_epoch, 2)
+        self.assertEqual(session.latest.position, (10, 0, 0))
+        self.assertEqual(session.latest.body_name, "Kerbin")
+        self.assertEqual(session.ctx.terrain.height(0, 0), 42)

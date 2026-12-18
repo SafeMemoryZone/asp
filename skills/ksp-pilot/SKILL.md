@@ -28,7 +28,7 @@ Work in the installed directory containing this file and `pyproject.toml`. Use `
 
 ### Flight and follow-up
 
-**Perform the requested operation.** Establish targets, units, completion criteria and end state. Check fresh telemetry before acting. A new `server.session` invalidates previous observations and deployment plans. Recheck after a revert, vessel change or sphere-of-influence crossing. For ongoing control, write one trusted Python file, deploy when authorized and monitor subsequent observations. Use short checks during rapid changes. Leave requested holds active and finish finite maneuvers in a stable state. Report measured results, deviations and active controller.
+**Perform the requested operation.** Establish targets, units, completion criteria and end state. Check fresh telemetry before acting. A new `server.session` invalidates previous observations and deployment plans. Recheck after a revert or vessel change. At a sphere-of-influence crossing the session can persist. Discard old frame targets on a change of `frame_epoch` and verify the live body before resuming. For ongoing control, write one trusted Python file, deploy when authorized and check the first writable step with `asp observe --raw`, `asp status --json` and `asp logs --errors`. Validation can skip live-only code. Use short checks during rapid changes. Leave requested holds active and finish finite maneuvers in a stable state. Report measured results, deviations and active controller.
 
 For values missing from `Observation`, see [Accessing additional telemetry](sdk-reference/README.md#accessing-additional-telemetry). Use queries for inspections and register streams in `setup()` for repeated reads.
 

@@ -117,11 +117,14 @@ class Observation:
     time_to_apoapsis: float = 0.0
     time_to_periapsis: float = 0.0
     orbital_speed: float = 0.0
+    position: Vector = _ZERO
+    frame_epoch: int = 0
 
     @classmethod
     def from_dict(cls, data):
         values = dict(data)
         for key in (
+            "position",
             "velocity",
             "acceleration",
             "angular_velocity",

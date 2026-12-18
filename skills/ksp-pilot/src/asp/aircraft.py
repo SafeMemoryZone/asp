@@ -128,6 +128,7 @@ class Aircraft:
             lambda: v.orbit.time_to_periapsis
         )
         self.streams["orbital_speed"] = add_stream(lambda: v.orbit.speed)
+        self.frame_epoch = 0
         self._set_body(self.current_body())
         self.part_streams = []
         self.parts_lost = False
@@ -295,12 +296,13 @@ class Aircraft:
             for axis in self.axes:
                 axis.remove()
             self._set_body(body)
+            self.frame_epoch += 1
         values = {key: stream() for key, stream in self.streams.items()}
         for key in ("situation", "sas_mode", "control_input_mode"):
             values[key] = label(values[key])
         values["available_torque"] = tuple(map(tuple, values["available_torque"]))
         ut, velocity = values["ut"], values["velocity"]
-        position = values.pop("position")
+        position = values["position"]
         radius = hypot(*position)
         # Velocity is relative to the rotating body in m/s. Project onto
         # local up for climb. The tangential remainder gives ground speed.
@@ -346,6 +348,7 @@ class Aircraft:
             wheels=wheels,
             fuel_mass=fuel_mass,
             body_name=self.body_name,
+            frame_epoch=self.frame_epoch,
             body_radius=self.radius,
             local_gravity=self.mu / radius**2,
         )

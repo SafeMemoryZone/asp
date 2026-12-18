@@ -1,9 +1,9 @@
 """Pilot conventions for controllers. Raw Observation and Action keep kRPC signs."""
 
-from math import atan2, cos, degrees, hypot, radians, sin
+from math import atan2, cos, degrees, hypot, isfinite, radians, sin
 from typing import NamedTuple
 
-from .sdk import Observation
+from .sdk import Observation, Vector
 
 
 class BodyRates(NamedTuple):
@@ -29,6 +29,17 @@ def wheel_steering(right: float) -> float:
 def heading_error(target: float, current: float) -> float:
     """Shortest turn in degrees, right positive, in [-180, 180)."""
     return (target - current + 180) % 360 - 180
+
+
+def remaining_delta_v(remaining: Vector, burn: Vector) -> float:
+    """Signed m/s along the original burn vector in the same inertial frame."""
+    length = hypot(*burn)
+    if len(burn) != 3 or len(remaining) != 3 or not 0 < length < float("inf"):
+        raise ValueError("Expected two 3D vectors and a finite nonzero burn")
+    result = sum(r * (b / length) for r, b in zip(remaining, burn))
+    if not isfinite(result):
+        raise ValueError("Remaining delta-v must be finite")
+    return result
 
 
 def surface_velocity(obs: Observation) -> tuple[float, float, float]:
